@@ -2,6 +2,9 @@ export const routes = {
   home: "/",
   replay: "/judge",
   offer: "/merchant/new",
+  merchant: "/merchant",
+  orders: "/orders",
+  rewards: "/earn/rewards",
   explore: "/explore",
   launch: "/signup?intent=sell",
   start: "/signup",
@@ -110,6 +113,8 @@ export type CampaignTab = (typeof campaignTabs)[number];
 const segment = (value: string | number) => encodeURIComponent(String(value));
 
 export const routeTo = {
+  order: (id: string) => "/orders/" + segment(id),
+  manageOffer: (id: string) => "/merchant/offers/" + segment(id),
   replayReceipt: (offer: "a" | "b") => "/judge/receipts/" + offer,
   campaign: (campaignId: string) => `/c/${segment(campaignId)}`,
   campaignNetwork: (campaignId: string) => `/c/${segment(campaignId)}/network`,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useHub } from "./hub";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { hash, type Deployment, type Intent } from "@/lib/settlement/offer";
 import {
@@ -31,6 +32,7 @@ type Context = { session: Session; wallet: Wallet; review: Review };
 type Result = Success | { type: "link"; url: string };
 const subscribe = () => () => undefined;
 export function useCheckout(app: Deployment | null, intent: Intent | null) {
+  const hub = useHub();
   const code = intent?.kind === "pay" ? intent.code : undefined;
   const key = app ? storageKey(app, code) : "";
   const ready = useSyncExternalStore(
@@ -170,6 +172,7 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
       setBusy("Connecting wallet");
       const session = await signIn(app, wallet, saved?.wallet);
       if (!valid()) return;
+      hub?.remember(session);
       if (saved) {
         await check(saved, session, valid);
         return;

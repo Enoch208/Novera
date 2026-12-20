@@ -37,7 +37,7 @@ export function OfferView({
   const reward = money(offer.reward);
   const photo = offer.item === "Jollof & grilled chicken";
   return (
-    <ProductPage title={title} description="ME Hub testnet · No real funds">
+    <ProductPage title={title}>
       <Card className="max-w-3xl space-y-5">
         <div className="flex items-center gap-3 sm:gap-4">
           {photo && (

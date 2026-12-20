@@ -1,11 +1,12 @@
 "use client";
+import { useHub } from "@/components/settlement/hub";
 
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui/cx";
 import { shellCopy } from "@/lib/copy";
-import { allNavItems, isActiveHref, phoneTabIds } from "../nav";
+import { hubTabs, allNavItems, isActiveHref, phoneTabIds } from "../nav";
 import type { ShellArea } from "./use-area";
 
 export function TabBar({ area }: { area: ShellArea | "discover" }) {
@@ -15,11 +16,14 @@ export function TabBar({ area }: { area: ShellArea | "discover" }) {
     area === "discover"
       ? { "earn-home": shellCopy.workspaces.earn, "sell-overview": shellCopy.workspaces.sell }
       : {};
-  const tabs = ids.flatMap((id) =>
-    allNavItems
-      .filter((item) => item.id === id)
-      .map((item) => ({ ...item, label: workspaceLabels[item.id] ?? item.label })),
-  );
+  const hub = useHub();
+  const tabs = hub
+    ? hubTabs
+    : ids.flatMap((id) =>
+        allNavItems
+          .filter((item) => item.id === id)
+          .map((item) => ({ ...item, label: workspaceLabels[item.id] ?? item.label })),
+      );
   return (
     <nav
       aria-label={shellCopy.areas[area]}

@@ -63,7 +63,11 @@ export function CheckoutPanel({
               ? "Get my link"
               : "Check eligibility";
   return (
-    <section ref={panel} tabIndex={-1} className="scroll-mt-24 scroll-mb-6 space-y-4 outline-none">
+    <section
+      ref={panel}
+      tabIndex={-1}
+      className="scroll-mt-24 scroll-mb-24 lg:scroll-mb-6 space-y-4 outline-none"
+    >
       {saved ? (
         <div className="space-y-2" role="status">
           <Badge dot tone={saved.confirmed && !saved.action ? "ink" : "amber"}>

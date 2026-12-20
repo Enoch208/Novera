@@ -60,6 +60,23 @@ const item = (
   feature: FeatureKey | null = null,
 ): NavItem => ({ id, label, href, icon, area, feature });
 
+// Wallet sessions use a separate set of destinations inside the dashboard.
+export const hubNav = {
+  discover: [
+    item("discover", "hub-home", "Novera", routes.home, Home01Icon),
+    item("discover", "hub-replay", "Watch a sale", routes.replay, Route01Icon),
+  ],
+  sell: [
+    item("sell", "hub-seller", "Overview", routes.merchant, DashboardSquare01Icon),
+    item("sell", "hub-offer", "Create offer", routes.offer, Megaphone01Icon),
+  ],
+  earn: [
+    item("earn", "hub-rewards", "Rewards", routes.rewards, MoneyReceive01Icon),
+    item("earn", "hub-orders", "Orders", routes.orders, ShoppingBag01Icon),
+  ],
+  help: [item("account", "hub-help", "How it works", routes.howItWorks, HelpCircleIcon)],
+};
+export const hubTabs = [...hubNav.earn, ...hubNav.sell];
 export const discoverNav: readonly NavItem[] = [
   item("discover", "discover-explore", "Explore", routes.explore, Compass01Icon),
   item("discover", "discover-distributors", "Distributors", routes.distributors, UserMultipleIcon),
@@ -203,6 +220,7 @@ const startsWithSegment = (pathname: string, prefix: string) =>
   pathname === prefix || pathname.startsWith(`${prefix}/`);
 
 export const isActiveHref = (pathname: string, href: string) => {
+  if (href === routes.merchant) return pathname === href || pathname.startsWith(href + "/offers/");
   if (href === routes.earn.home || href === routes.sell.overview || href === routes.ops.queue)
     return pathname === href;
   if (startsWithSegment(pathname, href)) return true;

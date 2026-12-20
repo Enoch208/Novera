@@ -1,11 +1,10 @@
 "use client";
 import { useLayoutEffect, useState } from "react";
-import { PageLink, ProductPage } from "@/components/product/page";
+import { ProductPage } from "@/components/product/page";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { routes } from "@/lib/routes";
 import { ledger } from "@/components/landing/screens/example-data";
 
 import type { Deployment } from "@/lib/settlement/offer";
@@ -61,13 +60,7 @@ export function MerchantForm({ app }: { app: Deployment | null }) {
               ? "Review funding"
               : "Create an offer"
       }
-      description={
-        (app ? "ME Hub testnet" : "Local draft") +
-        " · One reward per " +
-        (app?.mode === "meId" ? "ME ID" : "wallet") +
-        " across all your offers · No real funds"
-      }
-      actions={<PageLink href={routes.replay}>Watch a sale</PageLink>}
+      description={"One reward per " + (app?.mode==="meId"?"ME ID":"wallet") + " across your shop’s offers."}
     >
       <Card className="max-w-3xl space-y-4">
         <form

@@ -1,4 +1,5 @@
 "use client";
+import { useHub } from "@/components/settlement/hub";
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -31,13 +32,16 @@ const useSellWithoutBusinessRedirect = (area: string) => {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const area = useShellArea();
+  const hub = useHub();
+  const defaultArea = useShellArea();
+  const area = hub?.area ?? defaultArea;
   const mode = useModeStore((state) => state.mode);
   const status = useSessionStore((state) => state.status);
   const bootstrapped = useSessionStore((state) => state.bootstrapped);
   const publicPage = useIsPublicPage();
-  useSellWithoutBusinessRedirect(area);
+  useSellWithoutBusinessRedirect(hub ? "hub" : area);
   const gated =
+    !hub &&
     pathname !== "/wallet/fund" &&
     !publicPage &&
     mode === "live" &&
@@ -55,7 +59,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar area={area} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar area={area} />
-        <BannerStack surface="app" mainnetFunding={pathname === "/wallet/fund"} />
+        {hub ? (
+          <aside
+            aria-label="Testnet notice"
+            className="bg-lime-soft text-olive font-ui px-4 py-2 text-center text-sm"
+          >
+            ME Hub testnet · No real funds
+          </aside>
+        ) : (
+          <BannerStack surface="app" mainnetFunding={pathname === "/wallet/fund"} />
+        )}
         <main
           id={contentId}
           tabIndex={-1}
@@ -64,7 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {gated ? <SignedOutGate /> : children}
         </main>
       </div>
-      <TabBar area={publicPage ? "discover" : area} />
+      <TabBar area={!hub && publicPage ? "discover" : area} />
       <CommandPalette />
     </div>
   );

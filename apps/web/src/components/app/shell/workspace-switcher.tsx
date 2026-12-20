@@ -1,4 +1,5 @@
 "use client";
+import { useHub } from "@/components/settlement/hub";
 
 import { useRouter } from "next/navigation";
 import { cx } from "@/components/ui/cx";
@@ -13,11 +14,16 @@ export const workspaceHome = (workspace: Workspace) =>
   workspace === "earn" ? routes.earn.home : routes.sell.overview;
 
 export const useSwitchWorkspace = () => {
+  const hub = useHub();
   const router = useRouter();
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
   const isMerchant = useSessionStore((state) => state.isMerchant);
   const mode = useModeStore((state) => state.mode);
   return (workspace: Workspace) => {
+    if (hub) {
+      router.push(workspace === "sell" ? routes.merchant : routes.rewards);
+      return;
+    }
     setWorkspace(workspace);
     if (workspace === "sell" && mode === "live" && !isMerchant) {
       router.push(withNext(routes.sell.setup, routes.sell.overview));

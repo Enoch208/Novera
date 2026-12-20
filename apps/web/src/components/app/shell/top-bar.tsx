@@ -1,4 +1,5 @@
 "use client";
+import { useHub, HubAccount } from "@/components/settlement/hub";
 
 import { Add01Icon, Menu01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -33,6 +34,7 @@ function CreateButton({ area }: { area: ShellArea }) {
 }
 
 export function TopBar({ area }: { area: ShellArea }) {
+  const hub = useHub();
   const mode = useModeStore((state) => state.mode);
   const viewer = useViewer();
   const signedOut = viewer === "signedOut";
@@ -49,7 +51,7 @@ export function TopBar({ area }: { area: ShellArea }) {
               setMenuOpen(true);
             }}
           />
-          <Link href={area === "ops" ? workspaceHome("earn") : workspaceHome(area)}>
+          <Link href={hub ? "/" : area === "ops" ? workspaceHome("earn") : workspaceHome(area)}>
             <BrandMark height={24} />
             <span className="sr-only">Novera</span>
           </Link>
@@ -70,24 +72,33 @@ export function TopBar({ area }: { area: ShellArea }) {
           </button>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <ModeBadge mode={mode} className="hidden sm:inline-flex" />
-          <div className="hidden lg:block">
-            <TxIndicator />
-          </div>
-          <div className="lg:hidden">
-            <TxIndicator compact />
-          </div>
-          {signedOut || viewer === "loading" ? null : <NotificationsBell />}
-          <div className="hidden lg:block">
-            {viewer === "loading" ? null : signedOut ? (
-              <SignInButton variant="bar" />
-            ) : (
-              <CreateButton area={area} />
-            )}
-          </div>
-          <div className="lg:hidden">
-            <AccountChip compact />
-          </div>
+          {hub ? (
+            <>
+              <ModeBadge mode="live" className="hidden sm:inline-flex" />
+              <HubAccount />
+            </>
+          ) : (
+            <>
+              <ModeBadge mode={mode} className="hidden sm:inline-flex" />
+              <div className="hidden lg:block">
+                <TxIndicator />
+              </div>
+              <div className="lg:hidden">
+                <TxIndicator compact />
+              </div>
+              {signedOut || viewer === "loading" ? null : <NotificationsBell />}
+              <div className="hidden lg:block">
+                {viewer === "loading" ? null : signedOut ? (
+                  <SignInButton variant="bar" />
+                ) : (
+                  <CreateButton area={area} />
+                )}
+              </div>
+              <div className="lg:hidden">
+                <AccountChip compact />
+              </div>
+            </>
+          )}
         </div>
       </div>
       <MenuSheet area={area} open={menuOpen} onOpenChange={setMenuOpen} />

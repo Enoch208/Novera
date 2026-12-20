@@ -1,4 +1,5 @@
 "use client";
+import { useHub } from "@/components/settlement/hub";
 
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
@@ -7,7 +8,7 @@ import { cx } from "@/components/ui/cx";
 import { IconButton } from "@/components/ui/icon-button";
 import { shellCopy } from "@/lib/copy";
 import { useWorkspaceStore } from "@/lib/stores/workspace";
-import { accountNav, discoverNav, navForArea, type NavItem } from "../nav";
+import { hubNav, accountNav, discoverNav, navForArea, type NavItem } from "../nav";
 import { AccountChip } from "./account-chip";
 import { NavLink } from "./nav-link";
 import type { ShellArea } from "./use-area";
@@ -45,7 +46,8 @@ function NavSection({
 export function Sidebar({ area }: { area: ShellArea }) {
   const collapsed = useWorkspaceStore((state) => state.sidebarCollapsed);
   const toggle = useWorkspaceStore((state) => state.toggleSidebar);
-  const bottom = accountNav.filter((item) => bottomIds.has(item.id));
+  const hub = useHub();
+  const bottom = hub ? hubNav.help : accountNav.filter((item) => bottomIds.has(item.id));
   return (
     <aside
       className={cx(
@@ -55,7 +57,7 @@ export function Sidebar({ area }: { area: ShellArea }) {
     >
       <div className={cx("flex h-16 items-center gap-2 px-4", collapsed && "justify-center px-0")}>
         <Link
-          href={area === "ops" ? workspaceHome("earn") : workspaceHome(area)}
+          href={hub ? "/" : area === "ops" ? workspaceHome("earn") : workspaceHome(area)}
           className="inline-flex items-center gap-2"
         >
           <BrandMark height={24} />
@@ -72,8 +74,16 @@ export function Sidebar({ area }: { area: ShellArea }) {
         aria-label={shellCopy.mainNav}
         className="no-scrollbar flex flex-1 flex-col gap-2 overflow-y-auto px-3 pb-4"
       >
-        <NavSection label={shellCopy.areas.discover} items={discoverNav} collapsed={collapsed} />
-        <NavSection label={shellCopy.areas[area]} items={navForArea(area)} collapsed={collapsed} />
+        <NavSection
+          label={shellCopy.areas.discover}
+          items={hub ? hubNav.discover : discoverNav}
+          collapsed={collapsed}
+        />
+        <NavSection
+          label={shellCopy.areas[area]}
+          items={hub ? hubNav[hub.area] : navForArea(area)}
+          collapsed={collapsed}
+        />
       </nav>
       <div className="border-hairline flex flex-col gap-2 border-t px-3 py-3">
         <ul className="flex flex-col gap-0.5">
@@ -83,7 +93,7 @@ export function Sidebar({ area }: { area: ShellArea }) {
             </li>
           ))}
         </ul>
-        <AccountChip compact={collapsed} />
+        {!hub && <AccountChip compact={collapsed} />}
         <IconButton
           icon={SidebarLeftIcon}
           label={collapsed ? shellCopy.expandSidebar : shellCopy.collapseSidebar}

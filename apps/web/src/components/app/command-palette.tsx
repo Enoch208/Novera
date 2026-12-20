@@ -1,4 +1,6 @@
 "use client";
+import { useHub } from "@/components/settlement/hub";
+import { hubTabs, hubNav } from "./nav";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -20,6 +22,7 @@ const destinations = [
 ];
 
 export function CommandPalette() {
+  const hub = useHub();
   const open = useUiStore((state) => state.paletteOpen);
   const setOpen = useUiStore((state) => state.setPaletteOpen);
   const [query, setQuery] = useState("");
@@ -46,7 +49,10 @@ export function CommandPalette() {
         placeholder="Find a page…"
       />
       <nav className="mt-4 grid gap-1">
-        {destinations
+        {(hub
+          ? [...hubTabs, ...hubNav.discover, ...hubNav.help].map((item) => [item.label, item.href])
+          : destinations
+        )
           .filter(([label]) => label?.toLowerCase().includes(query.toLowerCase()))
           .map(([label, href]) =>
             href ? (

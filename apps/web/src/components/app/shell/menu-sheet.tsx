@@ -1,9 +1,10 @@
 "use client";
+import { useHub } from "@/components/settlement/hub";
 
 import { Dialog } from "@/components/ui/dialog";
 import { shellCopy } from "@/lib/copy";
 import { useSessionStore } from "@/lib/stores/session";
-import { accountNav, discoverNav, navForArea } from "../nav";
+import { hubNav, accountNav, discoverNav, navForArea } from "../nav";
 import { NavLink } from "./nav-link";
 import type { ShellArea } from "./use-area";
 import { WorkspaceSwitcher } from "./workspace-switcher";
@@ -17,6 +18,7 @@ export function MenuSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const hub = useHub();
   const isOperator = useSessionStore((state) => state.isOperator);
   const close = () => {
     onOpenChange(false);
@@ -27,7 +29,7 @@ export function MenuSheet({
         <WorkspaceSwitcher area={area} />
         <nav aria-label={shellCopy.areas.discover}>
           <ul className="flex flex-col gap-0.5">
-            {discoverNav.map((item) => (
+            {(hub ? hubNav.discover : discoverNav).map((item) => (
               <li key={item.id}>
                 <NavLink item={item} onNavigate={close} />
               </li>
@@ -36,14 +38,14 @@ export function MenuSheet({
         </nav>
         <nav aria-label={shellCopy.areas[area]} className="border-hairline border-t pt-4">
           <ul className="flex flex-col gap-0.5">
-            {navForArea(area).map((item) => (
+            {(hub ? hubNav[hub.area] : navForArea(area)).map((item) => (
               <li key={item.id}>
                 <NavLink item={item} onNavigate={close} />
               </li>
             ))}
           </ul>
         </nav>
-        {isOperator && area !== "ops" ? (
+        {!hub && isOperator && area !== "ops" ? (
           <nav aria-label={shellCopy.areas.ops}>
             <ul className="flex flex-col gap-0.5">
               {navForArea("ops")
@@ -58,7 +60,7 @@ export function MenuSheet({
         ) : null}
         <nav aria-label={shellCopy.areas.account} className="border-hairline border-t pt-4">
           <ul className="flex flex-col gap-0.5">
-            {accountNav.map((item) => (
+            {(hub ? hubNav.help : accountNav).map((item) => (
               <li key={item.id}>
                 <NavLink item={item} onNavigate={close} />
               </li>

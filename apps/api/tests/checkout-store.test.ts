@@ -106,6 +106,11 @@ it("counts one consenting wallet per activity and offer through the confirmed bl
     expect(store.activity(a, 102n)).toEqual({ optInOpens: 1, optInStarts: 0 });
     expect(store.activity(a, 105n)).toEqual({ optInOpens: 2, optInStarts: 1 });
     expect(store.activity(b, 105n)).toEqual({ optInOpens: 1, optInStarts: 0 });
+    store.observe(b, referrer, "checkoutStarted", 106n);
+    store.observe(b, referrer, "open", 107n);
+    store.observe(b, referrer, "checkoutStarted", 108n);
+    expect(store.activity(b, 106n)).toEqual({ optInOpens: 2, optInStarts: 1 });
+    expect(store.activity(b, 108n)).toEqual({ optInOpens: 2, optInStarts: 1 });
   } finally {
     store.close();
   }

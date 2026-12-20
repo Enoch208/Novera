@@ -204,9 +204,11 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
     activity(id: Hex, through: bigint) {
       // A recovered campaign has no local analytics history.
       if (!db.prepare("SELECT 1 FROM campaigns WHERE scope=? AND id=?").get(scope, id)) return null;
+      // A checkout start also proves a visit when the open arrives late or
+      // is lost. Count the same consenting wallet only once across both events.
       const row = db
         .prepare(
-          `SELECT count(*) FILTER(WHERE event='open') AS optInOpens,
+          `SELECT count(DISTINCT visitor) AS optInOpens,
         count(*) FILTER(WHERE event='checkoutStarted') AS optInStarts
         FROM pilot_activity WHERE scope=? AND campaign=? AND height<=?`,
         )

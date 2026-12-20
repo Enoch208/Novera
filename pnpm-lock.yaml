@@ -141,6 +141,9 @@ importers:
       '@novera/market-protocol':
         specifier: workspace:*
         version: link:../../packages/market-protocol
+      '@novera/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@reown/appkit':
         specifier: 2.0.0
         version: 2.0.0(@solana/kit@8.7.0(typescript@5.9.3))(@solana/sysvars@8.7.0(typescript@5.9.3))(@types/react@19.3.0)(react@19.3.0)(typescript@5.9.3)(use-sync-external-store@1.4.0(react@19.3.0))(zod@4.6.6)

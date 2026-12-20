@@ -5,6 +5,7 @@
     "jsx": "react-jsx",
     "allowJs": false,
     "incremental": true,
+    "allowImportingTsExtensions": true,
     "plugins": [
       {
         "name": "next"

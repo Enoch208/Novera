@@ -11,12 +11,16 @@ import { CheckoutError, type Offer } from "./store.ts";
 export type Snapshot = {
   timestamp: bigint;
   blockNumber: bigint;
+  blockHash?: `0x${string}`;
   campaign?: {
     owner: Address;
     merchantScope: `0x${string}`;
     price: bigint;
     reward: bigint;
     available: bigint;
+    reserved?: bigint;
+    finalized?: bigint;
+    reclaimed?: bigint;
     endsAt: bigint;
     pickupSeconds: number;
     holdSeconds: number;
@@ -57,14 +61,15 @@ export function settlementReader(
       throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
     }
 
-    const snapshot: Snapshot = { blockNumber, timestamp: head.timestamp };
+    const snapshot: Snapshot = { blockNumber, blockHash: head.hash, timestamp: head.timestamp };
     if (offer) {
       const args = [offer.campaignId] as const;
       const scope = walletMerchantScope(offer.owner);
-      const [termsHash, closed, [terms, budget], rewardStatus] = await Promise.all([
+      const [termsHash, closed, [terms, budget], reclaimed, rewardStatus] = await Promise.all([
         client.readContract({ ...at, functionName: "termsHashOf", args }),
         client.readContract({ ...at, functionName: "closed", args }),
         client.readContract({ ...at, functionName: "campaign", args }),
+        client.readContract({ ...at, functionName: "reclaimed", args }),
         buyer
           ? client.readContract({
               ...at,
@@ -74,7 +79,7 @@ export function settlementReader(
           : 0,
       ]);
       if (termsHash === zeroHash) throw new CheckoutError(409, "AWAITING_FUNDING");
-      snapshot.campaign = { ...terms, ...budget, closed, termsHash, rewardStatus };
+      snapshot.campaign = { ...terms, ...budget, reclaimed, closed, termsHash, rewardStatus };
     }
     if ((await client.getBlock({ blockNumber })).hash !== head.hash) {
       throw new CheckoutError(503, "CHAIN_UNAVAILABLE");

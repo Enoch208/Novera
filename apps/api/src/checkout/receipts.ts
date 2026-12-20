@@ -1,0 +1,103 @@
+import { metaEarthTestnetId, settlementEvents } from "@novera/protocol";
+import {
+  TransactionNotFoundError,
+  TransactionReceiptNotFoundError,
+  isAddressEqual,
+  keccak256,
+  parseEventLogs,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from "viem";
+import { CheckoutError } from "./store.ts";
+
+export type Intent = {
+  operation: "fund" | "pay";
+  id: Hex;
+  campaignId: Hex;
+  wallet: Address;
+  value: string;
+  dataHash: Hex;
+  termsHash: Hex;
+};
+
+function match(ok: unknown): asserts ok {
+  if (!ok) throw new CheckoutError(409, "TRANSACTION_MISMATCH");
+}
+
+export async function verifyCall(
+  client: PublicClient,
+  contract: Address,
+  hash: Hex,
+  expected: Intent,
+  head: bigint,
+) {
+  const tx = await client.getTransaction({ hash }).catch((error) => {
+    if (!(error instanceof TransactionNotFoundError)) throw error;
+  });
+  if (!tx) return { status: "unseen" } as const;
+  match(
+    tx.hash === hash &&
+      tx.chainId === metaEarthTestnetId &&
+      tx.to &&
+      isAddressEqual(tx.to, contract) &&
+      isAddressEqual(tx.from, expected.wallet) &&
+      tx.value === BigInt(expected.value) &&
+      keccak256(tx.input) === expected.dataHash,
+  );
+  if (tx.blockNumber === null || tx.blockNumber > head) return { status: "pending" } as const;
+  const receipt = await client.getTransactionReceipt({ hash }).catch((error) => {
+    if (!(error instanceof TransactionReceiptNotFoundError)) throw error;
+  });
+  if (!receipt) return { status: "pending" } as const;
+  const { blockHash, blockNumber } = receipt;
+  match(
+    receipt.transactionHash === hash &&
+      receipt.to &&
+      isAddressEqual(receipt.to, contract) &&
+      isAddressEqual(receipt.from, expected.wallet),
+  );
+  if (
+    tx.blockHash !== blockHash ||
+    tx.blockNumber !== blockNumber ||
+    (await client.getBlock({ blockNumber })).hash !== blockHash
+  ) {
+    throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+  }
+  // ME Hub can omit effectiveGasPrice for a mined legacy transaction.
+  const gasPrice = receipt.effectiveGasPrice ?? (tx.type === "legacy" ? tx.gasPrice : undefined);
+  const details = {
+    block: String(blockNumber),
+    blockHash,
+    confirmations: String(head - blockNumber + 1n),
+    gasUsed: String(receipt.gasUsed),
+    gasPrice: gasPrice == null ? null : String(gasPrice),
+  };
+  if (receipt.status === "reverted") return { status: "reverted", ...details } as const;
+  const logs = receipt.logs.filter(
+    (log) =>
+      !log.removed &&
+      log.blockHash === blockHash &&
+      log.transactionHash === hash &&
+      isAddressEqual(log.address, contract),
+  );
+  const events = parseEventLogs({ abi: settlementEvents, logs, strict: true });
+  const event = events[0];
+  match(
+    receipt.status === "success" &&
+      events.length === 1 &&
+      event &&
+      (expected.operation === "fund"
+        ? event.eventName === "CampaignFunded" &&
+          event.args.campaignId === expected.id &&
+          event.args.termsHash === expected.termsHash &&
+          isAddressEqual(event.args.owner, expected.wallet) &&
+          event.args.funding === tx.value
+        : event.eventName === "OrderPaid" &&
+          event.args.orderId === expected.id &&
+          event.args.campaignId === expected.campaignId &&
+          isAddressEqual(event.args.buyer, expected.wallet) &&
+          event.args.price === tx.value),
+  );
+  return { status: "confirmed", ...details, logIndex: event.logIndex } as const;
+}

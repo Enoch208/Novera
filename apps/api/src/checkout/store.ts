@@ -1,3 +1,4 @@
+import type { Intent } from "./receipts.ts";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Address, Hex } from "viem";
@@ -11,7 +12,13 @@ export class CheckoutError extends Error {
   }
 }
 
-export type Offer = { campaignId: Hex; item: string; termsHash: Hex; owner: Address };
+export type Offer = {
+  campaignId: Hex;
+  item: string;
+  pickupNote?: string;
+  termsHash: Hex;
+  owner: Address;
+};
 export type Referral = { campaignId: Hex; code: string; referrer: Address };
 type Write = { wallet: Address; key: string; operation: string; input: unknown };
 type Wire<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: Wire<T[K]> } : T;
@@ -28,6 +35,10 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       scope TEXT, id TEXT, item TEXT NOT NULL, terms_hash TEXT NOT NULL, owner TEXT NOT NULL,
       nonce TEXT NOT NULL, UNIQUE(scope, nonce), PRIMARY KEY(scope, id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS pickup_notes (
+      scope TEXT, campaign TEXT, note TEXT NOT NULL, PRIMARY KEY(scope, campaign),
+      FOREIGN KEY(scope, campaign) REFERENCES campaigns(scope, id)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS referrals (
       scope TEXT, code TEXT, campaign TEXT NOT NULL, referrer TEXT NOT NULL,
       PRIMARY KEY(scope, code), UNIQUE(scope, campaign, referrer),
@@ -37,6 +48,17 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       scope TEXT, id TEXT, code TEXT NOT NULL, buyer TEXT NOT NULL, nonce TEXT NOT NULL,
       PRIMARY KEY(scope, id), UNIQUE(scope, nonce),
       FOREIGN KEY(scope, code) REFERENCES referrals(scope, code)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS intents (
+      scope TEXT, id TEXT, wallet TEXT NOT NULL, operation TEXT NOT NULL,
+      campaignId TEXT NOT NULL, value TEXT NOT NULL, dataHash TEXT NOT NULL,
+      termsHash TEXT NOT NULL, fromBlock TEXT NOT NULL, PRIMARY KEY(scope,id),
+      FOREIGN KEY(scope,campaignId) REFERENCES campaigns(scope,id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS tracking (
+      scope TEXT, trackingId TEXT, intent TEXT NOT NULL, hash TEXT NOT NULL,
+      PRIMARY KEY(scope,trackingId), UNIQUE(scope,intent,hash),
+      FOREIGN KEY(scope,intent) REFERENCES intents(scope,id)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS requests (
       scope TEXT, wallet TEXT, request_key TEXT, fingerprint TEXT NOT NULL, result TEXT NOT NULL,
@@ -89,7 +111,10 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       )
       .get(scope, id);
     if (!row) throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
-    return row as Offer;
+    const pickup = db
+      .prepare("SELECT note FROM pickup_notes WHERE scope=? AND campaign=?")
+      .get(scope, id);
+    return { ...(row as Offer), ...(pickup ? { pickupNote: String(pickup.note) } : {}) };
   }
 
   function referral(code: string) {
@@ -106,7 +131,64 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
     once,
     campaign,
     referral,
-    saveCampaign({ campaignId, item, termsHash, owner }: Offer, nonce: Hex) {
+    saveIntent(i: Intent, blockNumber: bigint) {
+      db.prepare("INSERT INTO intents VALUES(?,?,?,?,?,?,?,?,?)").run(
+        scope,
+        i.id,
+        i.wallet,
+        i.operation,
+        i.campaignId,
+        i.value,
+        i.dataHash,
+        i.termsHash,
+        String(blockNumber),
+      );
+    },
+    intent(id: Hex, wallet: Address, operation: Intent["operation"]) {
+      const row = db
+        .prepare("SELECT * FROM intents WHERE scope=? AND id=? AND wallet=? AND operation=?")
+        .get(scope, id, wallet, operation);
+      if (!row) throw new CheckoutError(404, "INTENT_UNKNOWN");
+      return row as Intent;
+    },
+    track(id: Hex, hash: Hex, trackingId: Hex) {
+      db.prepare(
+        "INSERT INTO tracking VALUES(?,?,?,?) ON CONFLICT(scope,intent,hash) DO NOTHING",
+      ).run(scope, trackingId, id, hash);
+      const row = db
+        .prepare("SELECT trackingId FROM tracking WHERE scope=? AND intent=? AND hash=?")
+        .get(scope, id, hash);
+      return { trackingId: row!.trackingId as Hex };
+    },
+    tracked(trackingId: Hex, wallet: Address) {
+      const row = db
+        .prepare(
+          "SELECT i.*,t.hash FROM tracking t JOIN intents i ON t.scope=i.scope AND t.intent=i.id WHERE t.scope=? AND t.trackingId=? AND i.wallet=?",
+        )
+        .get(scope, trackingId, wallet);
+      if (!row) throw new CheckoutError(404, "TRANSACTION_UNKNOWN");
+      return row as Intent & { hash: Hex };
+    },
+    purchase(id: Hex, wallet: Address) {
+      const row = db
+        .prepare(
+          `SELECT p.*,q.code,r.referrer,f.wallet AS seller,f.fromBlock AS fundingBlock
+        FROM quotes q JOIN referrals r ON r.scope=q.scope AND r.code=q.code
+        JOIN intents p ON p.scope=q.scope AND p.id=q.id AND p.operation='pay'
+        JOIN intents f ON f.scope=q.scope AND f.id=r.campaign AND f.operation='fund'
+        WHERE q.scope=? AND q.id=? AND ? IN (q.buyer,r.referrer,f.wallet)`,
+        )
+        .get(scope, id, wallet);
+      if (!row) throw new CheckoutError(404, "ORDER_UNKNOWN");
+      return row as Intent & {
+        code: string;
+        referrer: Address;
+        seller: Address;
+        fundingBlock: string;
+        fromBlock: string;
+      };
+    },
+    saveCampaign({ campaignId, item, pickupNote, termsHash, owner }: Offer, nonce: Hex) {
       db.prepare("INSERT INTO campaigns VALUES (?, ?, ?, ?, ?, ?)").run(
         scope,
         campaignId,
@@ -115,6 +197,8 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         owner,
         nonce,
       );
+      if (pickupNote)
+        db.prepare("INSERT INTO pickup_notes VALUES (?, ?, ?)").run(scope, campaignId, pickupNote);
     },
     enroll({ campaignId, code, referrer }: Referral): Referral {
       db.prepare(

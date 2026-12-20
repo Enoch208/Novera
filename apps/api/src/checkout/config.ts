@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { metaEarthTestnetConfig } from "@novera/protocol";
+import { evmUnitsPerUmec, metaEarthTestnetConfig } from "@novera/protocol";
 import { getAddress, http, isAddress, isHex, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { settlementReader } from "./chain.ts";
@@ -19,7 +19,11 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
   }
   const address = getAddress(contract);
   const { evmRpcUrl } = metaEarthTestnetConfig(env.ME_EVM_RPC_URL);
-  const transport = http(evmRpcUrl, { retryCount: 0, timeout: 5_000 });
+  const transport = http(evmRpcUrl, {
+    retryCount: 0,
+    timeout: 5_000,
+    fetchOptions: { redirect: "error" },
+  });
   let signer;
   try {
     signer = privateKeyToAccount(key);
@@ -30,6 +34,8 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
     address,
     signer,
     webOrigin,
+    transport,
+    quantum: evmUnitsPerUmec,
     path: fileURLToPath(new URL("../../checkout.sqlite", import.meta.url)),
     read: settlementReader(transport, address, signer.address),
   });

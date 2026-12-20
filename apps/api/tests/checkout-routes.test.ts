@@ -118,3 +118,68 @@ it("rate limits repeated link requests and leaves public reads independent", asy
   expect(unknown.status).toBe(404);
   expect(unknown.headers.get("cache-control")).toBe("no-store");
 });
+
+it("freezes an exported wallet draft once against chain time and checks the displayed deposit", async () => {
+  const { post, headers } = await client();
+  const exported = {
+    item: "Jollof & grilled chicken",
+    pickup: "Campus Kitchen · Main gate",
+    price: 20,
+    reward: 2,
+    slots: 5,
+    hours: 24,
+    pickupMinutes: 15,
+    holdSeconds: 60,
+    deposit: 10,
+    status: "draft",
+    mode: "wallet",
+  };
+  for (const altered of [
+    { mode: "meId" },
+    { reward: 20, deposit: 100 },
+    { deposit: 11 },
+    { price: 1.2 },
+    { pickup: "" },
+    { owner: owner.address },
+    { slots: 0 },
+  ]) {
+    expect((await post(path, { ...exported, ...altered }, headers)).status).toBe(400);
+  }
+  const response = await post(path, exported, headers);
+  expect(response.status).toBe(200);
+  const prepared = await response.json();
+  expect(prepared).toMatchObject({
+    terms: {
+      price: "200000000000",
+      reward: "20000000000",
+      endsAt: "87400",
+      pickupSeconds: 900,
+      holdSeconds: 60,
+    },
+    permit: { fundingAmount: "100000000000" },
+    transaction: { value: "100000000000" },
+  });
+  expect(await (await post(path, exported, headers)).json()).toEqual(prepared);
+  expect((await post(path, { ...exported, hours: 12 }, headers)).status).toBe(409);
+});
+
+it("rejects unauthenticated settlement reads and client-supplied transaction fields", async () => {
+  const { post, headers, app } = await client();
+  const id = "0x" + "a".repeat(64);
+  for (const route of ["transactions", "orders", "campaigns"]) {
+    const url = origin + "/api/" + route + "/" + id;
+    expect((await app.request(url)).status).toBe(401);
+    expect((await app.request(url, { headers: { cookie: headers.cookie } })).status).toBe(403);
+    expect((await app.request(url, { headers })).status).toBe(404);
+  }
+  const input = { operation: "fund", id, hash: id };
+  for (const invalid of [
+    { amount: "10" },
+    { wallet: address },
+    { hash: "0x11" },
+    { operation: "withdraw" },
+  ]) {
+    expect((await post("/api/transactions", { ...input, ...invalid }, headers)).status).toBe(400);
+  }
+  expect((await post("/api/transactions", input, headers)).status).toBe(404);
+});

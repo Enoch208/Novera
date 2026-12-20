@@ -1,5 +1,6 @@
 import { maxUint256, maxUint64, parseAbi, type Hex } from "viem";
 import { z } from "zod";
+import { evmUnitsPerUmec } from "./chains.ts";
 import { calculateCampaignFunding } from "./funding.ts";
 
 const amount = z
@@ -18,6 +19,14 @@ export const campaignInput = z
       .min(1)
       .max(120)
       .refine((value) => !/\p{Cc}/u.test(value)),
+    pickupNote: z
+      .string()
+      .trim()
+      .normalize()
+      .min(1)
+      .max(160)
+      .refine((value) => !/\p{Cc}/u.test(value))
+      .optional(),
     price: amount,
     reward: amount,
     slots: amount,
@@ -38,23 +47,72 @@ export const campaignInput = z
     }
   });
 
+// Match the merchant draft export. The quoted deposit is a cross-check only.
+const draftNumber = z.int().positive().max(1_000_000);
+export const offerDraft = z
+  .strictObject({
+    status: z.literal("draft"),
+    mode: z.literal("wallet"),
+    item: z.string(),
+    pickup: z.string(),
+    price: draftNumber,
+    reward: draftNumber,
+    slots: draftNumber,
+    hours: draftNumber,
+    pickupMinutes: draftNumber,
+    holdSeconds: draftNumber,
+    deposit: z.int().positive(),
+  })
+  .refine((d) => BigInt(d.deposit) === BigInt(d.reward) * BigInt(d.slots));
+export type OfferDraft = z.output<typeof offerDraft>;
+
+export function freezeDraft(draft: OfferDraft, timestamp: bigint) {
+  return campaignInput.parse({
+    item: draft.item,
+    pickupNote: draft.pickup,
+    price: String(BigInt(draft.price) * evmUnitsPerUmec),
+    reward: String(BigInt(draft.reward) * evmUnitsPerUmec),
+    slots: String(draft.slots),
+    endsAt: String(timestamp + BigInt(draft.hours) * 3600n),
+    pickupSeconds: draft.pickupMinutes * 60,
+    holdSeconds: draft.holdSeconds,
+  });
+}
+
 export const campaignIdInput = z
   .string()
   .regex(/^0x[0-9a-fA-F]{64}$/)
   .transform((value) => value.toLowerCase() as Hex);
+export const transactionInput = z.strictObject({
+  operation: z.enum(["fund", "pay"]),
+  id: campaignIdInput,
+  hash: campaignIdInput,
+});
+export type TransactionInput = z.output<typeof transactionInput>;
 export const referralCode = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
 export const quoteInput = z.strictObject({ code: referralCode, termsHash: campaignIdInput });
 
 export type CampaignInput = z.output<typeof campaignInput>;
 export type QuoteInput = z.output<typeof quoteInput>;
 
-// Only checkout writes and the read methods used to verify the current offer.
+// Checkout calls and the read methods used to verify settlement.
 export const checkoutAbi = parseAbi([
   "struct CampaignTerms { bytes32 campaignId; bytes32 itemCommitment; address owner; bytes32 merchantScope; uint8 mode; uint256 price; uint256 reward; uint64 endsAt; uint32 pickupSeconds; uint32 holdSeconds; uint16 policyVersion; }",
   "struct MerchantPermit { address owner; bytes32 merchantScope; uint8 mode; bytes32 termsHash; uint256 fundingAmount; bytes32 nonce; uint64 deadline; }",
   "struct OrderPermit { bytes32 orderId; bytes32 campaignId; bytes32 termsHash; bytes32 merchantScope; address buyer; bytes32 buyerTag; address referrer; bytes32 linkCommitment; uint256 price; uint256 reward; bytes32 nonce; uint64 deadline; }",
   "function createCampaign(CampaignTerms t, MerchantPermit p, bytes signature) payable",
   "function pay(OrderPermit p, bytes signature) payable",
+  "function order(bytes32 id) view returns ((address buyer,uint64 pickupBy,uint8 status,address referrer,uint64 unlockAt) purchase,bytes32 campaignId)",
+  "function confirmPickup(bytes32 orderId)",
+  "function cancel(bytes32 orderId)",
+  "function expirePickup(bytes32 orderId)",
+  "function refund(bytes32 orderId)",
+  "function finalize(bytes32 orderId)",
+  "function credits(bytes32 allocationId) view returns (address payee,uint8 kind,uint256 amount)",
+  "function withdraw(bytes32 allocationId)",
+  "function close(bytes32 campaignId)",
+  "function reclaimAvailable(bytes32 campaignId)",
+  "function reclaimed(bytes32 campaignId) view returns (uint256)",
   "function MODE() view returns (uint8)",
   "function PERMIT_SIGNER() view returns (address)",
   "function termsHashOf(bytes32 campaignId) view returns (bytes32)",

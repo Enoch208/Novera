@@ -58,7 +58,17 @@ async function login(base: string, wallet: PrivateKeyAccount) {
   const cookie = verified.headers.get("set-cookie")?.split(";")[0];
   assert(cookie);
   const { csrfToken } = (await verified.json()) as { csrfToken: string };
-  return async <T>(path: string, key: string, body: unknown, status = 200): Promise<T> => {
+  const get = async <T>(path: string, status = 200): Promise<T> => {
+    const response = await fetch(base + "/api/" + path, {
+      headers: { cookie, "x-csrf-token": csrfToken },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const result = await response.json();
+    assert.equal(response.status, status, path + " " + JSON.stringify(result));
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return result as T;
+  };
+  const write = async <T>(path: string, key: string, body: unknown, status = 200): Promise<T> => {
     const response = await post(path, body, {
       cookie,
       "x-csrf-token": csrfToken,
@@ -72,6 +82,7 @@ async function login(base: string, wallet: PrivateKeyAccount) {
     );
     return result as T;
   };
+  return Object.assign(write, { get });
 }
 
 await withAnvil(chain.id, async (port) => {
@@ -90,7 +101,7 @@ await withAnvil(chain.id, async (port) => {
   const buyer = account();
   const referrer = account();
   const alternative = account();
-  for (const wallet of [owner, buyer]) {
+  for (const wallet of [owner, buyer, alternative]) {
     await client.setBalance({ address: wallet.address, value: 10n ** 20n });
   }
   async function mined(hash: Hex) {
@@ -114,6 +125,7 @@ await withAnvil(chain.id, async (port) => {
   );
   const checkout = createCheckout({
     webOrigin: origin,
+    transport,
     address,
     signer,
     path: ":memory:",
@@ -135,7 +147,7 @@ await withAnvil(chain.id, async (port) => {
       assert.equal(tx.chainId, chain.id);
       assert.equal(tx.from, wallet.address);
       assert.equal(tx.to, address);
-      await mined(
+      return mined(
         await client.sendTransaction({
           account: wallet,
           to: tx.to,
@@ -143,6 +155,23 @@ await withAnvil(chain.id, async (port) => {
           data: tx.data,
         }),
       );
+    }
+    type Tracking = { trackingId: Hex };
+    type Budget = Awaited<ReturnType<Checkout["funding"]>>;
+    type Order = Awaited<ReturnType<Checkout["order"]>>;
+    async function track(session: typeof merchant, operation: "fund" | "pay", id: Hex, hash: Hex) {
+      const input = { operation, id, hash };
+      const key = "tx-" + id;
+      const result = await session<Tracking>("transactions", key, input);
+      assert.deepEqual(Object.keys(result), ["trackingId"]);
+      assert.deepEqual(await session("transactions", key, input), result);
+      assert.deepEqual(await session("transactions", "retry-" + key, input), result);
+      await session("transactions", key, { ...input, hash: deployment.transactionHash }, 409);
+      const route = "transactions/" + result.trackingId;
+      await other.get(route, 404);
+      const receipt = await session.get<{ status: string; hash: Hex }>(route);
+      assert.equal(receipt.status, "confirmed");
+      assert.equal(receipt.hash, hash);
     }
     const endsAt = String((await client.getBlock()).timestamp + 3600n);
     async function campaign(item: string, enroll: typeof recommend) {
@@ -159,7 +188,27 @@ await withAnvil(chain.id, async (port) => {
       const route = "campaigns/" + draft.terms.campaignId + "/links";
       const refused = await enroll(route, "enroll-" + item, {}, 409);
       assert.deepEqual(refused, { error: "AWAITING_FUNDING" });
-      await submit(owner, draft.transaction);
+      const funded = await submit(owner, draft.transaction);
+      const id = draft.terms.campaignId;
+      await track(merchant, "fund", id, funded.transactionHash);
+      const wrong = await merchant<Tracking>("transactions", "wrong-" + item, {
+        operation: "fund",
+        id,
+        hash: deployment.transactionHash,
+      });
+      assert.deepEqual(await merchant.get("transactions/" + wrong.trackingId, 409), {
+        error: "TRANSACTION_MISMATCH",
+      });
+      await order(
+        "transactions",
+        "wrong-" + item,
+        { operation: "fund", id, hash: funded.transactionHash },
+        404,
+      );
+      await order.get("campaigns/" + id, 404);
+      const budget = await merchant.get<Budget>("campaigns/" + id);
+      assert.equal(budget.deposit, "10");
+      assert.equal(budget.available, "10");
       const link = await enroll<Link>(route, "enroll-" + item, {});
       const response = await fetch(base + new URL(link.url).pathname, {
         signal: AbortSignal.timeout(10_000),
@@ -175,31 +224,53 @@ await withAnvil(chain.id, async (port) => {
     const b = await campaign("Tea", other);
     const first = await order<Quote>("orders/quote", "quote-first", a);
     assert.equal(first.permit.referrer, referrer.address);
-    await submit(buyer, first.transaction);
+    const firstPath = "orders/" + first.permit.orderId;
+    const campaignPath = "campaigns/" + first.permit.campaignId;
+    assert.equal((await order.get<Order>(firstPath)).status, "awaitingPayment");
+    const payment = await submit(buyer, first.transaction);
+    await track(order, "pay", first.permit.orderId, payment.transactionHash);
+    await other.get(firstPath, 404);
+    assert.equal((await merchant.get<Budget>(campaignPath)).reserved, "2");
+    const active = await order.get<Order>(firstPath);
+    assert.deepEqual(
+      active.actions.map((a) => a.method),
+      ["confirmPickup", "cancel"],
+    );
+    assert.deepEqual((await recommend.get<Order>(firstPath)).actions, []);
     assert.deepEqual(await order("orders/quote", "quote-first", a), first);
     assert.deepEqual(await order("orders/quote", "quote-second", b, 409), {
       error: "REWARD_PENDING",
     });
 
-    const act = async (wallet: PrivateKeyAccount, functionName: string, orderId: Hex) =>
-      mined(
-        await client.writeContract({
-          account: wallet,
-          abi,
-          address,
-          functionName,
-          args: [orderId],
-        }),
-      );
-    await act(buyer, "confirmPickup", first.permit.orderId);
-    await act(owner, "refund", first.permit.orderId);
+    const execute = async (
+      session: typeof order,
+      wallet: PrivateKeyAccount,
+      path: string,
+      method: string,
+    ) => {
+      const view = await session.get<Order>(path);
+      const call = view.actions.find((a) => a.method === method);
+      assert(call, method + " unavailable");
+      return submit(wallet, call.transaction);
+    };
+    await execute(order, buyer, firstPath, "confirmPickup");
+    assert.deepEqual((await order.get<Order>(firstPath)).actions, []);
+    await execute(merchant, owner, firstPath, "refund");
+    assert.equal((await merchant.get<Budget>(campaignPath)).available, "10");
+    await execute(order, buyer, firstPath, "withdraw");
+    assert.deepEqual((await order.get<Order>(firstPath)).actions, []);
     const second = await order<Quote>("orders/quote", "quote-second", b);
     assert.equal(second.permit.referrer, alternative.address);
     await submit(buyer, second.transaction);
-    await act(buyer, "confirmPickup", second.permit.orderId);
+    const secondPath = "orders/" + second.permit.orderId;
+    await execute(order, buyer, secondPath, "confirmPickup");
     await client.increaseTime({ seconds: 5 });
     await client.mine({ blocks: 1 });
-    await act(buyer, "finalize", second.permit.orderId);
+    await execute(order, buyer, secondPath, "finalize");
+    assert.equal(
+      (await merchant.get<Budget>("campaigns/" + second.permit.campaignId)).finalized,
+      "2",
+    );
     assert.deepEqual(await order("orders/quote", "quote-repeat", a, 409), {
       error: "REWARD_ALREADY_EARNED",
     });
@@ -215,6 +286,17 @@ await withAnvil(chain.id, async (port) => {
     assert.equal(finalized.credits[1]?.payee, alternative.address);
     assert.equal(finalized.credits[1]?.amount, "2");
     assert.equal(finalized.credits[1]?.withdrawn, null);
+    await execute(merchant, owner, secondPath, "withdraw");
+    await execute(other, alternative, secondPath, "withdraw");
+    const settled = await order.get<Order>(secondPath);
+    assert("credits" in settled && settled.credits.every((credit) => credit.withdrawn !== null));
+    const close = (await merchant.get<Budget>(campaignPath)).actions[0]!;
+    assert.equal(close.method, "close");
+    await submit(owner, close.transaction);
+    const reclaim = (await merchant.get<Budget>(campaignPath)).actions[0]!;
+    assert.equal(reclaim.method, "reclaimAvailable");
+    await submit(owner, reclaim.transaction);
+    assert.equal((await merchant.get<Budget>(campaignPath)).reclaimed, "10");
     console.log(
       JSON.stringify({
         network: "local-anvil",

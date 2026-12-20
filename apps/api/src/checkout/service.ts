@@ -2,6 +2,9 @@ import { randomBytes } from "node:crypto";
 import {
   checkoutAbi,
   eligibilityMode,
+  freezeDraft,
+  type OfferDraft,
+  type TransactionInput,
   hashCampaignTerms,
   merchantPermitData,
   metaEarthTestnetId,
@@ -14,13 +17,29 @@ import {
   type CampaignTerms,
   type QuoteInput,
 } from "@novera/protocol";
-import { encodeFunctionData, keccak256, stringToHex, toHex, type Address, type Hex } from "viem";
+import {
+  createPublicClient,
+  type Transport,
+  encodeAbiParameters,
+  encodeFunctionData,
+  keccak256,
+  stringToHex,
+  toHex,
+  type Address,
+  type Hex,
+} from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
+import { verifyCall } from "./receipts.ts";
+import { action, orderView } from "./orders.ts";
 import type { ReadSnapshot } from "./chain.ts";
 import { CheckoutError, openCheckoutStore, type Offer } from "./store.ts";
 
 const id = () => toHex(randomBytes(32));
 const commitment = (value: string) => keccak256(stringToHex(value));
+const itemCommitment = (item: string, note?: string) =>
+  note
+    ? keccak256(encodeAbiParameters([{ type: "string" }, { type: "string" }], [item, note]))
+    : commitment(item);
 const deadline = (timestamp: bigint, endsAt: bigint) =>
   timestamp + 120n < endsAt ? timestamp + 120n : endsAt;
 
@@ -28,12 +47,23 @@ type Options = {
   address: Address;
   signer: Pick<PrivateKeyAccount, "signTypedData">;
   read: ReadSnapshot;
+  transport?: Transport;
+  quantum?: bigint;
   path: string;
   webOrigin: string;
 };
 
-export function createCheckout({ address, signer, read, path, webOrigin }: Options) {
+export function createCheckout({
+  address,
+  signer,
+  read,
+  transport,
+  quantum = 1n,
+  path,
+  webOrigin,
+}: Options) {
   const chainId = metaEarthTestnetId;
+  const client = transport && createPublicClient({ transport, cacheTime: 0 });
   const domain = permitDomain(chainId, address);
   const store = openCheckoutStore(path, chainId, address);
   const transaction = (from: Address, value: bigint, data: Hex) => ({
@@ -44,10 +74,13 @@ export function createCheckout({ address, signer, read, path, webOrigin }: Optio
     data,
   });
 
-  function prepare(owner: Address, key: string, input: CampaignInput) {
-    return store.once({ wallet: owner, key, operation: "prepare", input }, async () => {
-      const { timestamp } = await read();
+  function prepare(owner: Address, key: string, draft: CampaignInput | OfferDraft) {
+    return store.once({ wallet: owner, key, operation: "prepare", input: draft }, async () => {
+      const { timestamp, blockNumber } = await read();
+      const input = "status" in draft ? freezeDraft(draft, timestamp) : draft;
       const { item, price, reward, fundingAmount, endsAt, pickupSeconds, holdSeconds } = input;
+      if (price % quantum || reward % quantum)
+        throw new CheckoutError(409, "UNSUPPORTED_PRECISION");
       if (endsAt <= timestamp) throw new CheckoutError(409, "CAMPAIGN_ENDED");
       const campaignId = id();
       const merchantScope = walletMerchantScope(owner);
@@ -62,7 +95,7 @@ export function createCheckout({ address, signer, read, path, webOrigin }: Optio
         endsAt,
         pickupSeconds,
         holdSeconds,
-        itemCommitment: commitment(item),
+        itemCommitment: itemCommitment(item, input.pickupNote),
         policyVersion,
       };
       const termsHash = hashCampaignTerms(terms);
@@ -82,7 +115,28 @@ export function createCheckout({ address, signer, read, path, webOrigin }: Optio
         args: [terms, permit, signature],
       });
       return () => {
-        store.saveCampaign({ campaignId, owner, item, termsHash }, permit.nonce);
+        store.saveCampaign(
+          {
+            campaignId,
+            owner,
+            item,
+            termsHash,
+            ...(input.pickupNote ? { pickupNote: input.pickupNote } : {}),
+          },
+          permit.nonce,
+        );
+        store.saveIntent(
+          {
+            operation: "fund",
+            id: campaignId,
+            campaignId,
+            wallet: owner,
+            value: String(fundingAmount),
+            dataHash: keccak256(data),
+            termsHash,
+          },
+          blockNumber,
+        );
         return { terms, permit, signature, transaction: transaction(owner, fundingAmount, data) };
       };
     });
@@ -94,7 +148,7 @@ export function createCheckout({ address, signer, read, path, webOrigin }: Optio
     const { owner, endsAt, price, reward, pickupSeconds, holdSeconds, merchantScope } = campaign;
     const expected = hashCampaignTerms({
       campaignId: offer.campaignId,
-      itemCommitment: commitment(offer.item),
+      itemCommitment: itemCommitment(offer.item, offer.pickupNote),
       owner,
       merchantScope,
       mode: eligibilityMode.wallet,
@@ -152,6 +206,8 @@ export function createCheckout({ address, signer, read, path, webOrigin }: Optio
       mode: "wallet",
       campaignId,
       item: offer.item,
+      pickupNote: offer.pickupNote ?? null,
+      remainingSlots: String(campaign.available / campaign.reward),
       termsHash: offer.termsHash,
       seller: offer.owner,
       referrer: referrer.slice(0, 6) + "…" + referrer.slice(-4),
@@ -175,12 +231,14 @@ export function createCheckout({ address, signer, read, path, webOrigin }: Optio
       if (buyer === offer.owner || buyer === referrer || offer.owner === referrer) {
         throw new CheckoutError(403, "SELF_REFERRAL");
       }
-      const { timestamp, campaign, unavailable } = await inspect(offer, buyer);
-      if (unavailable) throw new CheckoutError(409, unavailable);
+      const { timestamp, blockNumber, campaign, unavailable } = await inspect(offer, buyer);
+      if (unavailable === "CAMPAIGN_ENDED") throw new CheckoutError(409, unavailable);
       const { merchantScope, price, reward, endsAt, rewardStatus } = campaign;
       if (rewardStatus === 1) throw new CheckoutError(409, "REWARD_PENDING");
       if (rewardStatus === 3) throw new CheckoutError(409, "REWARD_ALREADY_EARNED");
       if (rewardStatus !== 0) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+
+      if (unavailable) throw new CheckoutError(409, unavailable);
 
       // An offer can change after this read. Only a successful payment reserves a reward.
       const permit = {
@@ -205,10 +263,77 @@ export function createCheckout({ address, signer, read, path, webOrigin }: Optio
       });
       return () => {
         store.saveQuote(permit.orderId, code, buyer, permit.nonce);
+        store.saveIntent(
+          {
+            operation: "pay",
+            id: permit.orderId,
+            campaignId,
+            wallet: buyer,
+            value: String(price),
+            dataHash: keccak256(data),
+            termsHash,
+          },
+          blockNumber,
+        );
         return { permit, signature, transaction: transaction(buyer, price, data) };
       };
     });
   }
 
-  return { prepare, enroll, resolve, quote, close: store.close };
+  function track(wallet: Address, key: string, input: TransactionInput) {
+    return store.once({ wallet, key, operation: "track", input }, async () => {
+      store.intent(input.id, wallet, input.operation);
+      return () => store.track(input.id, input.hash, id());
+    });
+  }
+
+  async function tracked(wallet: Address, trackingId: Hex) {
+    const intent = store.tracked(trackingId, wallet);
+    if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    const { blockNumber } = await read();
+    const outcome = await verifyCall(client, address, intent.hash, intent, blockNumber);
+    return {
+      trackingId,
+      operation: intent.operation,
+      id: intent.id,
+      hash: intent.hash,
+      ...outcome,
+    };
+  }
+
+  async function order(wallet: Address, orderId: Hex) {
+    const expected = store.purchase(orderId, wallet);
+    if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    return orderView(client, address, wallet, expected, await read());
+  }
+
+  async function funding(wallet: Address, campaignId: Hex) {
+    const offer = store.campaign(campaignId);
+    if (offer.owner !== wallet) throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
+    const { blockNumber, campaign, unavailable } = await inspect(offer);
+    const { available, reserved, finalized, reclaimed, reward, closed } = campaign;
+    if (reserved === undefined || finalized === undefined || reclaimed === undefined)
+      throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    const total = available + reserved + finalized + reclaimed;
+    const intent = store.intent(campaignId, wallet, "fund");
+    if (String(total) !== intent.value) throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
+    const actions = [];
+    if (!closed) actions.push(action(wallet, address, "close", campaignId));
+    else if (available > 0n) actions.push(action(wallet, address, "reclaimAvailable", campaignId));
+    return {
+      ...offer,
+      blockNumber: String(blockNumber),
+      closed,
+      reason: unavailable,
+      deposit: String(total),
+      remainingSlots: String(available / reward),
+      available: String(available),
+      reserved: String(reserved),
+      finalized: String(finalized),
+      reclaimed: String(reclaimed),
+      actions,
+    };
+  }
+
+  return { prepare, enroll, resolve, quote, track, tracked, order, funding, close: store.close };
 }

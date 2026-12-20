@@ -36,7 +36,7 @@ afterEach(() => {
   for (const api of opened.splice(0)) api.close();
 });
 
-async function fixture() {
+async function fixture(draft = input) {
   const snapshot: Snapshot = { timestamp: 1_000n, blockNumber: 120n };
   const api = createCheckout({
     address,
@@ -46,7 +46,7 @@ async function fixture() {
     path: ":memory:",
   });
   opened.push(api);
-  const result = await api.prepare(owner, "campaign", input);
+  const result = await api.prepare(owner, "campaign", draft);
   const { campaignId, merchantScope } = result.terms;
   const { termsHash } = result.permit;
   const campaign = (snapshot.campaign = {
@@ -154,6 +154,8 @@ it("blocks self-referrals and mismatched checkout terms", async () => {
 });
 
 it.each([
+  [{ rewardStatus: 1, available: 0n }, "REWARD_PENDING"],
+  [{ rewardStatus: 3, available: 0n }, "REWARD_ALREADY_EARNED"],
   [{ rewardStatus: 1 }, "REWARD_PENDING"],
   [{ rewardStatus: 3 }, "REWARD_ALREADY_EARNED"],
   [{ rewardStatus: 99 }, "CHAIN_UNAVAILABLE"],
@@ -164,4 +166,18 @@ it.each([
   const { api, campaign, quote } = await fixture();
   Object.assign(campaign, change);
   await expect(api.quote(buyer, "quote", quote)).rejects.toThrow(code);
+});
+
+it("commits pickup instructions and resolves the number of whole rewards", async () => {
+  const main = await fixture({ ...input, pickupNote: "Main gate" });
+  const side = await fixture({ ...input, pickupNote: "Side gate" });
+  expect(main.result.terms.itemCommitment).not.toEqual(side.result.terms.itemCommitment);
+  main.campaign.available = 5n;
+  expect(await main.api.resolve(main.link.code)).toMatchObject({
+    pickupNote: "Main gate",
+    remainingSlots: "2",
+  });
+  await expect(
+    main.api.prepare(owner, "campaign", { ...input, pickupNote: "Side gate" }),
+  ).rejects.toThrow("KEY_CONFLICT");
 });

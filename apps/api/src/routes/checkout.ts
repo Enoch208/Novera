@@ -1,4 +1,11 @@
-import { campaignIdInput, campaignInput, quoteInput, referralCode } from "@novera/protocol";
+import {
+  campaignIdInput,
+  campaignInput,
+  offerDraft,
+  transactionInput,
+  quoteInput,
+  referralCode,
+} from "@novera/protocol";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { Address } from "viem";
 import { z } from "zod";
@@ -19,6 +26,7 @@ export function createCheckoutRoutes(
 ) {
   const app = new Hono<CheckoutEnv>();
   const authorize: MiddlewareHandler<CheckoutEnv> = async (c, next) => {
+    c.header("Cache-Control", "no-store");
     const session = auth.authorize(getCookie(c, cookie), c.req.header("X-CSRF-Token"));
     if (!session.ok) {
       return c.json(
@@ -26,11 +34,13 @@ export function createCheckoutRoutes(
         session.status,
       );
     }
-    const key = requestKey.safeParse(c.req.header("Idempotency-Key"));
-    if (!key.success) return c.json({ error: "INVALID_IDEMPOTENCY_KEY" }, 400);
+    if (c.req.method === "POST") {
+      const key = requestKey.safeParse(c.req.header("Idempotency-Key"));
+      if (!key.success) return c.json({ error: "INVALID_IDEMPOTENCY_KEY" }, 400);
+      c.set("key", key.data);
+    }
     if (!checkout) return c.json({ error: "CHECKOUT_UNAVAILABLE" }, 503);
     c.set("wallet", session.address);
-    c.set("key", key.data);
     c.set("checkout", checkout);
     await next();
   };
@@ -49,7 +59,7 @@ export function createCheckoutRoutes(
   });
 
   app.post("/api/campaigns/prepare", ...writes, async (c) => {
-    const draft = campaignInput.parse(await c.req.json());
+    const draft = z.union([campaignInput, offerDraft]).parse(await c.req.json());
     return c.json(await c.var.checkout.prepare(c.var.wallet, c.var.key, draft));
   });
   app.post("/api/campaigns/:id/links", ...writes, async (c) => {
@@ -60,6 +70,26 @@ export function createCheckoutRoutes(
   app.post("/api/orders/quote", ...writes, async (c) => {
     const input = quoteInput.parse(await c.req.json());
     return c.json(await c.var.checkout.quote(c.var.wallet, c.var.key, input));
+  });
+  app.post("/api/transactions", ...writes, async (c) => {
+    const input = transactionInput.parse(await c.req.json());
+    return c.json(await c.var.checkout.track(c.var.wallet, c.var.key, input));
+  });
+  const reads = [limitAttempts(180), authorize] as const;
+  app.get("/api/transactions/:id", ...reads, async (c) => {
+    return c.json(
+      await c.var.checkout.tracked(c.var.wallet, campaignIdInput.parse(c.req.param("id"))),
+    );
+  });
+  app.get("/api/orders/:id", ...reads, async (c) => {
+    return c.json(
+      await c.var.checkout.order(c.var.wallet, campaignIdInput.parse(c.req.param("id"))),
+    );
+  });
+  app.get("/api/campaigns/:id", ...reads, async (c) => {
+    return c.json(
+      await c.var.checkout.funding(c.var.wallet, campaignIdInput.parse(c.req.param("id"))),
+    );
   });
   app.get("/r/:code", limitAttempts(180), async (c) => {
     c.header("Cache-Control", "no-store");

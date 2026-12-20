@@ -16,7 +16,14 @@ import { z } from "zod";
 import type { createWalletAuth } from "../auth/sessions.ts";
 import type { createCheckout } from "../checkout/service.ts";
 import { CheckoutError } from "../checkout/store.ts";
-import { cookie, limitAttempts, requestLimit, requireJsonOrigin, type Env } from "./guards.ts";
+import {
+  cookie,
+  identityReadConsent,
+  limitAttempts,
+  requestLimit,
+  requireJsonOrigin,
+  type Env,
+} from "./guards.ts";
 import { getCookie } from "hono/cookie";
 
 type Checkout = ReturnType<typeof createCheckout>;
@@ -144,7 +151,7 @@ export function createCheckoutRoutes(
     if (
       (operation === "fund" || operation === "pay") &&
       c.var.checkout.profile === "meId" &&
-      (c.req.header("Origin") !== webOrigin || c.req.header("X-ME-ID-Consent") !== "checkout")
+      !identityReadConsent(c.req.raw, webOrigin, "checkout")
     )
       return c.json({ error: "CONSENT_REQUIRED" }, 403);
     return c.json(await c.var.checkout.preflight(c.var.wallet, operation, id));

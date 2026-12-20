@@ -30,6 +30,23 @@ export function limitAttempts(max: number): MiddlewareHandler<Env> {
   };
 }
 
+// Browsers often omit Origin for same-origin GETs. Only accept that case
+// on the configured HTTPS origin with explicit Fetch Metadata and consent.
+// Session and CSRF checks run separately before any identity query.
+export function identityReadConsent(
+  request: Request,
+  webOrigin: string,
+  intent: "lookup" | "checkout",
+) {
+  if (request.method !== "GET" || request.headers.get("X-ME-ID-Consent") !== intent) return false;
+  const origin = request.headers.get("Origin");
+  if (origin !== null) return origin === webOrigin;
+  return (
+    request.headers.get("Sec-Fetch-Site") === "same-origin" &&
+    new URL(request.url).origin === webOrigin
+  );
+}
+
 export function requireJsonOrigin(webOrigin: string): MiddlewareHandler<Env> {
   return async (c, next) => {
     c.header("Cache-Control", "no-store");

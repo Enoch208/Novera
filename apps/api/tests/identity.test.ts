@@ -83,8 +83,30 @@ it("only looks up the consenting session and exposes no identity payload", async
     403,
   );
   expect((await app.request(path + "?address=" + main, { headers })).status).toBe(400);
+  const browser = {
+    cookie,
+    "X-CSRF-Token": csrfToken,
+    "X-ME-ID-Consent": "lookup",
+    "Sec-Fetch-Site": "same-origin",
+  };
+  for (const patch of [
+    { "Sec-Fetch-Site": "cross-site" },
+    { "Sec-Fetch-Site": "same-site" },
+    { origin: "null" },
+    { origin: "https://elsewhere.example" },
+    { "X-CSRF-Token": "" },
+    { "X-ME-ID-Consent": "checkout" },
+  ]) {
+    expect((await app.request(path, { headers: { ...browser, ...patch } })).status).toBe(403);
+  }
+  expect(
+    (await app.request("https://elsewhere.example/api/me/eligibility", { headers: browser }))
+      .status,
+  ).toBe(403);
   expect(lookup).not.toHaveBeenCalled();
+  expect((await app.request(path, { headers: browser })).status).toBe(200);
   const result = await app.request(path, { headers });
+  expect(lookup).toHaveBeenCalledTimes(2);
   expect(lookup).toHaveBeenCalledWith(signer.address);
   expect(result.headers.get("cache-control")).toContain("no-store");
   expect(await result.json()).toEqual({

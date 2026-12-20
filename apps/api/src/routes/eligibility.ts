@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import type { createWalletAuth } from "../auth/sessions.ts";
 import { hubLookup, type Lookup } from "../identity/hub.ts";
-import { cookie, limitAttempts, type Env } from "./guards.ts";
+import { cookie, identityReadConsent, limitAttempts, type Env } from "./guards.ts";
 
 export function eligibilityRoutes(
   origin: string,
@@ -19,7 +19,7 @@ export function eligibilityRoutes(
         { error: session.status === 401 ? "SIGN_IN_REQUIRED" : "INVALID_CSRF" },
         session.status,
       );
-    if (c.req.header("Origin") !== origin || c.req.header("X-ME-ID-Consent") !== "lookup")
+    if (!identityReadConsent(c.req.raw, origin, "lookup"))
       return c.json({ error: "CONSENT_REQUIRED" }, 403);
     if (new URL(c.req.url).search) return c.json({ error: "INVALID_REQUEST" }, 400);
     const status = await lookup(session.address).catch(() => "unavailable" as const);

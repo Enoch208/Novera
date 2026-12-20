@@ -1,0 +1,26 @@
+{
+  "name": "@novera/indexer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "codegen": "envio codegen",
+    "start": "envio start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "envio": "3.14.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "envio>express": "4.22.3",
+      "express>body-parser": "1.20.9",
+      "express>path-to-regexp": "0.1.13",
+      "qs": "6.17.2",
+      "viem>ws": "8.23.0"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+name: novera-distribution
+description: Canonical referral and settlement events on Monad Testnet
+rollback_on_reorg: true
+address_format: lowercase
+raw_events: true
+full_batch_size: 1000
+contracts:
+  - name: NoveraProtocol
+    abi_file_path: ./abis/NoveraProtocol.json
+    events:
+      - event: CampaignCreated
+      - event: CampaignFunded
+      - event: CampaignStatusChanged
+      - event: MerchantProceedsClaimed
+      - event: NativePurchaseAccepted
+      - event: NodeCreated
+      - event: PolicyVersionRegistered
+      - event: RewardClaimed
+      - event: RewardReserved
+      - event: RewardVested
+      - event: SaleFinalized
+      - event: SaleRefunded
+      - event: SurplusReturned
+  - name: NoveraDemoUSD
+    abi_file_path: ./abis/NoveraDemoUSD.json
+    events:
+      - event: Transfer
+chains:
+  - id: 10143
+    start_block: ${NOVERA_START_BLOCK}
+    block_lag: 2
+    rpc:
+      url: "${MONAD_RPC_URL}"
+      for: realtime
+      polling_interval: 5000
+      initial_block_interval: 5
+      interval_ceiling: 5
+      query_timeout_millis: 20000
+      backoff_millis: 2000
+    contracts:
+      - name: NoveraProtocol
+        address: "${NOVERA_PROTOCOL_ADDRESS}"
+      - name: NoveraDemoUSD
+        address: "${NOVERA_TOKEN_ADDRESS}"

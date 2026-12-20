@@ -1,0 +1,14 @@
+# Local product and technical requirements
+Novera_PRD_TRD.md
+Novera_PRD_TRD (*).md
+Novera_PRD.md
+Novera_TRD.md
+PRD.md
+TRD.md
+
+# Local agent instructions and configuration
+AGENTS.md
+AGENTS (*).md
+AGENTS.override.md
+.agents/
+.codex/

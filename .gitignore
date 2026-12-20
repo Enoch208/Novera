@@ -31,3 +31,7 @@ packages/contracts/broadcast/
 .env
 .env.*
 !.env.example
+
+# Local checkout database and journal files
+*.sqlite
+*.sqlite-*

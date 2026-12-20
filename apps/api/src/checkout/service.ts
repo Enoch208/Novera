@@ -235,6 +235,7 @@ export function createCheckout({
       async () => {
         const offer = store.campaign(campaignId);
         if (offer.owner === referrer) throw new CheckoutError(403, "SELF_REFERRAL");
+        const previousCode = identity ? store.enrollmentCode(campaignId, referrer) : null;
         await allowIdentity();
         const binding = await identity?.enroll(offer.owner, referrer, merchant(offer));
         const { unavailable } = await inspect(offer);
@@ -247,11 +248,15 @@ export function createCheckout({
               code: randomBytes(24).toString("base64url"),
             },
             binding,
+            previousCode,
           );
           return { ...link, url: webOrigin + "/r/" + link.code };
         };
       },
     );
+    // A retry can find a response cached before re-enrollment.
+    if (identity && store.enrollmentCode(campaignId, referrer) !== link.code)
+      throw new CheckoutError(409, "ENROLLMENT_CHANGED");
     return { ...link, ...share(link.code) };
   }
 
@@ -308,8 +313,8 @@ export function createCheckout({
     });
   }
 
-  function quote(buyer: Address, key: string, input: QuoteInput) {
-    return store.once({ wallet: buyer, key, operation: "quote", input }, async () => {
+  async function quote(buyer: Address, key: string, input: QuoteInput) {
+    const result = await store.once({ wallet: buyer, key, operation: "quote", input }, async () => {
       const { code, termsHash } = input;
       const { campaignId, referrer } = store.referral(code);
       const offer = store.campaign(campaignId);
@@ -381,6 +386,8 @@ export function createCheckout({
         return { permit, signature, transaction: transaction(buyer, price, data) };
       };
     });
+    if (identity) store.identityLink(input.code);
+    return result;
   }
 
   async function preflight(wallet: Address, operation: TransactionInput["operation"], id: Hex) {

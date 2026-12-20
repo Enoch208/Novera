@@ -445,7 +445,21 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       if (pickupNote)
         db.prepare("INSERT INTO pickup_notes VALUES (?, ?, ?)").run(scope, campaignId, pickupNote);
     },
-    enroll({ campaignId, code, referrer }: Referral, binding?: Hex): Referral {
+    enrollmentCode(campaignId: Hex, referrer: Address) {
+      const current = db
+        .prepare(
+          `SELECT l.publicCode FROM referrals r JOIN identity_links l
+           ON l.scope=r.scope AND l.referral=r.code
+         WHERE r.scope=? AND r.campaign=? AND r.referrer=?`,
+        )
+        .get(scope, campaignId, referrer);
+      return current ? String(current.publicCode) : null;
+    },
+    enroll(
+      { campaignId, code, referrer }: Referral,
+      binding?: Hex,
+      previousCode: string | null = null,
+    ): Referral {
       db.prepare(
         "INSERT INTO referrals VALUES (?, ?, ?, ?) ON CONFLICT(scope, campaign, referrer) DO NOTHING",
       ).run(scope, code, campaignId, referrer);
@@ -456,16 +470,17 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       if (meId) {
         if (!binding) throw new CheckoutError(503, "ME_ID_UNAVAILABLE");
         // Keep the original quote commitment intact for receipt recovery. A
-        // newly verified binding receives a different public link.
+        // newly verified binding receives a different public link. Never
+        // let a slower lookup replace a different enrollment that just won.
         const current = db
           .prepare(
             `INSERT INTO identity_links VALUES(?,?,?,?)
           ON CONFLICT(scope,referral) DO UPDATE SET
           publicCode=CASE WHEN binding=excluded.binding THEN publicCode ELSE excluded.publicCode END,
-          binding=excluded.binding RETURNING publicCode`,
+          binding=excluded.binding WHERE binding=excluded.binding OR publicCode=? RETURNING publicCode`,
           )
-          .get(scope, String(row.code), code, binding);
-        if (!current) throw new CheckoutError(503, "CHECKOUT_UNAVAILABLE");
+          .get(scope, String(row.code), code, binding, previousCode);
+        if (!current) throw new CheckoutError(409, "ENROLLMENT_CHANGED");
         return { campaignId, referrer, code: String(current.publicCode) };
       }
       return { campaignId, referrer, code: String(row.code) };

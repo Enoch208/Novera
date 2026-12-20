@@ -242,10 +242,31 @@ await withAnvil(chain.id, async (port) => {
     const share = await api.publish(buyer.address, "proof-first", one.permit.orderId);
     assert.equal((await api.proof(share.publicId)).mode, "meId");
     outage = false;
-    identities.set(ref.address, "private-new-binding");
-    await assert.rejects(api.quote(buyer.address, "changed", a.input), /ENROLLMENT_CHANGED/);
+    // A second API process completes re-enrollment while the first is
+    // waiting for the old identity response. The older result must lose.
+    let winningCode: string | undefined;
+    const delayed = createCheckout({
+      ...setup,
+      identity: identityPolicy(address, key, async (wallet) => {
+        const previous = await resolve(wallet);
+        if (wallet === ref.address) {
+          identities.set(ref.address, "private-new-binding");
+          winningCode = (await api.enroll(ref.address, "new-registration", a.id)).code;
+        }
+        return previous;
+      }),
+    });
+    try {
+      await assert.rejects(delayed.enroll(ref.address, "delayed", a.id), /ENROLLMENT_CHANGED/);
+    } finally {
+      delayed.close();
+    }
     const changed = await api.enroll(ref.address, "new-registration", a.id);
+    assert.equal(changed.code, winningCode);
     assert.notEqual(changed.code, a.input.code);
+    await assert.rejects(api.enroll(ref.address, "link-first", a.id), /ENROLLMENT_CHANGED/);
+    await assert.rejects(api.quote(buyer.address, "order-a", a.input), /LINK_UNKNOWN/);
+    await assert.rejects(api.quote(buyer.address, "changed", b.input), /ENROLLMENT_CHANGED/);
     await assert.rejects(api.resolve(a.input.code), /LINK_UNKNOWN/);
     assert.equal((await api.order(buyer.address, one.permit.orderId)).status, "refunded");
     const fresh = await api.quote(alternate.address, "new-order", {
@@ -386,6 +407,7 @@ await withAnvil(chain.id, async (port) => {
         retryAfterRefund: true,
         independentMerchant: true,
         rawIdentityStored: false,
+        staleEnrollmentBlocked: true,
         closedOfferReclaims: 3,
         offlineExits: true,
       }) + "\n",

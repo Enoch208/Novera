@@ -1,3 +1,4 @@
+import { verifySettlementCall } from "../src/ledger/calls.ts";
 import { report } from "./me/export.ts";
 import { accountStatement } from "../src/ledger/account.ts";
 import { reconcile } from "../src/ledger/sync.ts";
@@ -147,6 +148,31 @@ await withAnvil(chainId, async (port) => {
         () => uniqueLogs(manifest.contract, [...logs, { ...firstLog, data: "0x11" }]),
         /LEDGER_MISMATCH/,
       );
+      const hash = firstLog.transactionHash;
+      assert(hash);
+      const tx = await client.getTransaction({ hash });
+      const receipt = await client.getTransactionReceipt({ hash });
+      const fundedLogs = uniqueLogs(manifest.contract, receipt.logs);
+      verifySettlementCall(manifest.contract, tx, receipt, fundedLogs);
+      for (const patch of [
+        { value: tx.value + 1n },
+        { input: zeroHash },
+        { from: wallet().address },
+        { to: wallet().address },
+        { chainId: 1 },
+      ]) {
+        assert.throws(() => {
+          verifySettlementCall(manifest.contract, { ...tx, ...patch }, receipt, fundedLogs);
+        }, /LEDGER_MISMATCH/);
+      }
+      assert.throws(() => {
+        verifySettlementCall(
+          manifest.contract,
+          tx,
+          receipt,
+          fundedLogs.map((log) => ({ ...log, address: wallet().address })),
+        );
+      }, /LEDGER_MISMATCH/);
       const proof = buildProof(manifest, sale);
       const result = await verify(proof, transport);
       assert.deepEqual(result.availableUmec, ["10", "8"]);

@@ -12,6 +12,7 @@ import { eligibilityMode, metaEarthTestnetId, orderReceipt } from "@novera/proto
 import {
   createTestClient,
   defineChain,
+  getAddress,
   http,
   keccak256,
   publicActions,
@@ -458,6 +459,40 @@ await withAnvil(chain.id, async (port) => {
     } finally {
       await client.revert({ id: mature });
       await rm(dir, { recursive: true, force: true });
+    }
+    const beforeRelay = await client.snapshot();
+    try {
+      const relay = JSON.parse(
+        await readFile(
+          new URL("../FinalizationRelay.sol/FinalizationRelay.json", artifact),
+          "utf8",
+        ),
+      ) as { abi: Abi; bytecode: { object: Hex } };
+      const { contractAddress } = await mined(
+        await client.deployContract({
+          abi: relay.abi,
+          bytecode: relay.bytecode.object,
+          account: owner,
+        }),
+      );
+      assert(contractAddress);
+      const forwarded = await mined(
+        await client.writeContract({
+          abi: relay.abi,
+          address: contractAddress,
+          account: owner,
+          functionName: "settle",
+          args: [address, second.permit.orderId],
+        }),
+      );
+      assert.equal(forwarded.logs.length, 4);
+      const ledger = await reconcile({ pin, transport, path: ":memory:", confirmations: 1 });
+      const settled = ledger.receipts.find((r) => r.orderId === second.permit.orderId);
+      assert.equal(settled?.resolution?.actor, getAddress(contractAddress));
+      assert.equal(settled.credits[1]?.payee, alternative.address);
+      assert.equal(ledger.creditLiability, 22n);
+    } finally {
+      await client.revert({ id: beforeRelay });
     }
     await execute(order, buyer, secondPath, "finalize");
     assert.equal(

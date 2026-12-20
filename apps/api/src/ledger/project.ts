@@ -1,7 +1,7 @@
 import { metaEarthTestnetId, orderReceipt, settlementEvents, type Receipt } from "@novera/protocol";
 import { isAddressEqual, parseAbi, parseEventLogs, type Address, type Hex, type Log } from "viem";
 
-const events = [
+export const events = [
   ...settlementEvents,
   ...parseAbi(["event CampaignEnded(bytes32 indexed campaignId, address indexed actor)"]),
 ] as const;

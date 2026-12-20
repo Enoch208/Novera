@@ -1,3 +1,4 @@
+import { verifySettlementCall } from "./calls.ts";
 import { checkoutAbi, metaEarthTestnetId } from "@novera/protocol";
 import { isAddressEqual, keccak256, parseAbi, type Address, type Hex, type Transport } from "viem";
 import { connect, head } from "../../scripts/me/network.ts";
@@ -34,7 +35,9 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
   invariant(Number.isSafeInteger(confirmations) && confirmations >= 1);
   const db = ledgerStore(
     path,
-    [metaEarthTestnetId, address.toLowerCase(), deployment, codeHash].join(":"),
+    ["verified-calls-v1", metaEarthTestnetId, address.toLowerCase(), deployment, codeHash].join(
+      ":",
+    ),
   );
   try {
     const prior = db.checkpoint();
@@ -82,19 +85,22 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
       for (let i = 0; i < transactions.length; i += 5) {
         await Promise.all(
           transactions.slice(i, i + 5).map(async (hash) => {
-            const receipt = await client.getTransactionReceipt({ hash });
+            const [receipt, transaction] = await Promise.all([
+              client.getTransactionReceipt({ hash }),
+              client.getTransaction({ hash }),
+            ]);
+            const canonical = await client.getBlock({ blockNumber: receipt.blockNumber });
             invariant(
               receipt.status === "success" &&
                 receipt.transactionHash === hash &&
                 receipt.blockNumber >= n &&
                 receipt.blockNumber <= end &&
-                receipt.to &&
-                isAddressEqual(receipt.to, address) &&
-                (await client.getBlock({ blockNumber: receipt.blockNumber })).hash ===
-                  receipt.blockHash,
+                canonical.hash === receipt.blockHash &&
+                canonical.transactions.includes(hash),
             );
             const expected = page.filter((log) => log.transactionHash === hash);
             const actual = uniqueLogs(address, receipt.logs);
+            verifySettlementCall(address, transaction, receipt, actual);
             invariant(
               actual.length === expected.length &&
                 uniqueLogs(address, [...expected, ...actual]).length === actual.length,

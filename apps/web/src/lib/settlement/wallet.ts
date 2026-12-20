@@ -5,6 +5,13 @@ import { metaEarthTestnetId } from "@novera/protocol";
 import { walletAddress, bytes, type Deployment } from "./offer";
 
 export class CheckoutIssue extends Error {}
+export class StaleLedger extends CheckoutIssue {
+  readonly lastBlock: string | null;
+  constructor(lastBlock: string | null) {
+    super("LEDGER_UNAVAILABLE");
+    this.lastBlock = lastBlock;
+  }
+}
 export interface Wallet {
   request(arg: { method: string; params?: unknown[] }): Promise<unknown>;
   on?(event: string, handler: () => void): void;
@@ -39,6 +46,18 @@ export async function request(
   if (response.status === 204) return;
   const data: unknown = await response.json();
   if (!response.ok) {
+    if (response.status === 503) {
+      const stale = z
+        .object({
+          stale: z.literal(true),
+          lastSyncedBlock: z
+            .string()
+            .regex(/^\d{1,78}$/)
+            .nullable(),
+        })
+        .safeParse(data);
+      if (stale.success) throw new StaleLedger(stale.data.lastSyncedBlock);
+    }
     const code = z.object({ error: z.string() }).safeParse(data);
     throw new CheckoutIssue(
       response.status === 401

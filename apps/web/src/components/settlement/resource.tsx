@@ -10,10 +10,12 @@ import { useHub } from "./hub";
 export function Resource<T>({
   title,
   load,
+  fallback,
   children,
 }: {
   title: string;
   load: () => Promise<T>;
+  fallback?: ReactNode;
   children: (data: T, reload: () => void) => ReactNode;
 }) {
   const [attempt, retry] = useState(0);
@@ -21,7 +23,7 @@ export function Resource<T>({
     retry((n) => n + 1);
   };
   return (
-    <Read key={attempt} title={title} load={load} refresh={refresh}>
+    <Read key={attempt} title={title} load={load} refresh={refresh} fallback={fallback}>
       {children}
     </Read>
   );
@@ -30,11 +32,13 @@ function Read<T>({
   title,
   load,
   refresh,
+  fallback,
   children,
 }: {
   title: string;
   load: () => Promise<T>;
   refresh: () => void;
+  fallback?: ReactNode;
   children: (data: T, reload: () => void) => ReactNode;
 }) {
   const [state, set] = useState<{ value: T } | { error: string; expired: boolean }>();
@@ -50,7 +54,9 @@ function Read<T>({
         if (current)
           set({
             error: explain(error, me),
-            expired: error instanceof CheckoutIssue && error.message === "SIGN_IN_REQUIRED",
+            expired:
+              error instanceof CheckoutIssue &&
+              ["SIGN_IN_REQUIRED", "INVALID_CSRF"].includes(error.message),
           });
       },
     );
@@ -68,6 +74,7 @@ function Read<T>({
             {state.expired ? "Return to sign in" : "Try again"}
           </Button>
         </Card>
+        {!state.expired && fallback}
       </ProductPage>
     );
   return children(state.value, refresh);

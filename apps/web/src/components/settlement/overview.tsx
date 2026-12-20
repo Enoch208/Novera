@@ -16,6 +16,7 @@ import {
 import { routes, routeTo } from "@/lib/routes";
 import { PrivatePage } from "./hub";
 import { Resource } from "./resource";
+import { Recovery } from "./recovery";
 import { MerchantReport } from "./report";
 import { RecommendationLinks } from "./recommendation-links";
 
@@ -227,55 +228,65 @@ export function OverviewPage({ role }: { role: Role }) {
   const [title, description] = pages[role];
   return (
     <PrivatePage title={title} description={description}>
-      {(app, session) => (
-        <Resource title={title} load={() => loadDashboard(app, session, role)}>
-          {(data, refresh) => (
-            <ProductPage
-              title={title}
-              description={short(data.wallet) + " · Confirmed at block " + data.block}
-              actions={
-                <div className="flex gap-2">
-                  <Button variant="ghost" size="sm" onClick={refresh}>
-                    Refresh
-                  </Button>
-                  {role === "seller" && data.campaigns.length > 0 && (
-                    <PageLink href={routes.offer}>Create offer</PageLink>
-                  )}
-                </div>
-              }
-            >
-              {role === "seller" && <MerchantOverview data={data} />}
-              {role === "referrer" && (
-                <>
-                  <Figures
-                    items={(
-                      [
-                        ["Pending", "pending"],
-                        ["Available", "claimable"],
-                        ["Withdrawn", "withdrawn"],
-                      ] as const
-                    ).map(([label, status]) => [
-                      label,
-                      money(
-                        data.orders.reduce(
-                          (total, row) =>
-                            total + (row.rewardStatus === status ? BigInt(row.reward) : 0n),
-                          0n,
+      {(app, session) => {
+        const recovery = role !== "referrer" && (
+          <Recovery app={app} session={session} operation={role === "seller" ? "fund" : "pay"} />
+        );
+        return (
+          <Resource
+            title={title}
+            load={() => loadDashboard(app, session, role)}
+            fallback={recovery}
+          >
+            {(data, refresh) => (
+              <ProductPage
+                title={title}
+                description={short(data.wallet) + " · Confirmed at block " + data.block}
+                actions={
+                  <div className="flex gap-2">
+                    <Button variant="ghost" size="sm" onClick={refresh}>
+                      Refresh
+                    </Button>
+                    {role === "seller" && data.campaigns.length > 0 && (
+                      <PageLink href={routes.offer}>Create offer</PageLink>
+                    )}
+                  </div>
+                }
+              >
+                {role === "seller" && <MerchantOverview data={data} />}
+                {role === "referrer" && (
+                  <>
+                    <Figures
+                      items={(
+                        [
+                          ["Pending", "pending"],
+                          ["Available", "claimable"],
+                          ["Withdrawn", "withdrawn"],
+                        ] as const
+                      ).map(([label, status]) => [
+                        label,
+                        money(
+                          data.orders.reduce(
+                            (total, row) =>
+                              total + (row.rewardStatus === status ? BigInt(row.reward) : 0n),
+                            0n,
+                          ),
                         ),
-                      ),
-                    ])}
-                  />
-                  <RecommendationLinks app={app} session={session} />
-                </>
-              )}
-              {role !== "seller" && <Orders data={data} />}
-              {role === "seller" && data.campaigns.length > 0 && (
-                <MerchantReport session={session} />
-              )}
-            </ProductPage>
-          )}
-        </Resource>
-      )}
+                      ])}
+                    />
+                    <RecommendationLinks app={app} session={session} />
+                  </>
+                )}
+                {role !== "seller" && <Orders data={data} />}
+                {role === "seller" && data.campaigns.length > 0 && (
+                  <MerchantReport session={session} />
+                )}
+                {recovery}
+              </ProductPage>
+            )}
+          </Resource>
+        );
+      }}
     </PrivatePage>
   );
 }

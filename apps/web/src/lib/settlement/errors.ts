@@ -1,6 +1,9 @@
-import { CheckoutIssue, rejected } from "./wallet";
+import { CheckoutIssue, StaleLedger, rejected } from "./wallet";
 
 const messages: Record<string, string> = {
+  INTENT_UNKNOWN: "This attempt is unavailable for the connected wallet.",
+  TRANSACTION_MISMATCH:
+    "This transaction doesn’t match the request. Check your wallet history before sending funds.",
   ORDER_CONFIRMING: "This order hasn’t reached the required confirmations. Check again shortly.",
   ORDER_UNKNOWN: "This order is unavailable for the connected wallet.",
   CAMPAIGN_UNKNOWN: "This offer is unavailable for the connected wallet.",
@@ -43,6 +46,12 @@ const messages: Record<string, string> = {
   CHECKOUT_UNAVAILABLE: "Checkout is temporarily unavailable. Please try again.",
 };
 export function explain(error: unknown, meId: boolean) {
+  if (error instanceof StaleLedger && error.lastBlock)
+    return (
+      "Balances are unavailable. The last verified block was " +
+      error.lastBlock +
+      ". Refresh to check for updates."
+    );
   if (rejected(error)) return "You declined the wallet request. You can try again.";
   if (error instanceof CheckoutIssue) {
     if (error.message === "REWARD_ALREADY_EARNED" && meId)

@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev:api": "pnpm --filter @novera/api dev",
+    "check:me-id": "node apps/api/scripts/check-me-id.ts",
     "check:me": "node packages/protocol/scripts/check-me.ts",
     "me:status": "pnpm contracts:build && node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts status",
     "me:fund": "pnpm contracts:build && node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts fund",

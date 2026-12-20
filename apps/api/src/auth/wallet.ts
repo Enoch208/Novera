@@ -6,6 +6,8 @@ import { walletChallengeInput, walletProofInput } from "@novera/protocol";
 const lifetimeMs = 5 * 60_000;
 const maxPending = 1_024;
 
+export class AuthCapacityError extends Error {}
+
 interface PendingChallenge {
   address: Address;
   message: string;
@@ -28,7 +30,8 @@ export function createWalletChallenges(webOrigin: string) {
     for (const [nonce, challenge] of pending) {
       if (challenge.expiresAt <= now) pending.delete(nonce);
     }
-    if (pending.size >= maxPending) throw new Error("Too many pending wallet challenges.");
+    if (pending.size >= maxPending)
+      throw new AuthCapacityError("Too many pending wallet challenges.");
 
     const nonce = randomBytes(24).toString("hex");
     const expiresAt = new Date(now + lifetimeMs);

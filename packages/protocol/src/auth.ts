@@ -20,4 +20,5 @@ export const walletProofInput = walletChallengeInput.extend({
 });
 
 export type WalletChallengeInput = z.input<typeof walletChallengeInput>;
+export type WalletAccount = z.output<typeof walletChallengeInput>;
 export type WalletProofInput = z.input<typeof walletProofInput>;

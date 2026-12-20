@@ -21,6 +21,11 @@ coverage/
 *.tsbuildinfo
 *.log
 
+# Foundry outputs
+packages/contracts/out/
+packages/contracts/cache/
+packages/contracts/broadcast/
+
 # Local environment
 .DS_Store
 .env

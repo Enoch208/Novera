@@ -102,6 +102,19 @@ function PolicyCheck() {
         </Button>
       </div>
       <details className="text-body max-w-2xl space-y-3 text-sm">
+        <summary className="text-ink cursor-pointer font-medium">
+          What changes across shops?
+        </summary>
+        <p>
+          Imagine using wallet A for both offers. A counter on each offer would let A reserve twice.
+          Both shop-wide policies block the second reservation. This is a comparison model.
+        </p>
+        <p>
+          Another shop has a separate limit. Even after settlement, A can qualify for a referral
+          there. Run the other-merchant test in <code>OrderBook.t.sol</code> to check it.
+        </p>
+      </details>
+      <details className="text-body max-w-2xl space-y-3 text-sm">
         <summary className="text-ink cursor-pointer font-medium">Verify the two policies</summary>
         <p>
           Run <code>pnpm check:policies</code> with Foundry installed. It deploys both contracts to

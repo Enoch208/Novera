@@ -2,7 +2,9 @@ import { serve } from "@hono/node-server";
 import { createApi } from "./app.ts";
 import { configuredCheckout } from "./checkout/config.ts";
 
-const webOrigin = process.env.WEB_ORIGIN ?? "https://localhost:3000";
+const webOrigin =
+  process.env.WEB_ORIGIN ??
+  (process.env.NODE_ENV === "production" ? "https://localhost:3000" : "http://localhost:3040");
 const port = process.env.PORT ?? "8740";
 if (!/^\d{1,5}$/.test(port) || Number(port) > 65_535) {
   throw new RangeError("PORT must be an integer from 0 to 65535.");

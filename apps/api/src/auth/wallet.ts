@@ -17,7 +17,12 @@ interface PendingChallenge {
 /** Single-process challenge store. Use one instance per configured web origin. */
 export function createWalletChallenges(webOrigin: string) {
   const url = URL.parse(webOrigin);
-  if (!url || url.protocol !== "https:" || url.origin !== webOrigin) {
+  // Local previews still require an exact origin, secure cookie and signed challenge.
+  const preview =
+    process.env.NODE_ENV !== "production" &&
+    url?.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (!url || (!preview && url.protocol !== "https:") || url.origin !== webOrigin) {
     throw new RangeError("Configure an HTTPS origin without a path.");
   }
   const domain = url.host;

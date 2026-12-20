@@ -347,3 +347,21 @@ it("requires a full deployment pin before enabling a separate checkout", () => {
     }),
   ).toThrow(/Pin the deployment/);
 });
+
+it("publishes only the configured deployment and refuses unconfirmed invitations", async () => {
+  const { app, post, headers } = await client();
+  const deployment = await app.request(origin + "/api/checkout/config");
+  expect(await deployment.json()).toEqual({
+    chainId: 400,
+    contract: address,
+    mode: "wallet",
+    origin,
+  });
+  const result = await post(path, draft, headers);
+  const { terms } = (await result.json()) as { terms: { campaignId: string } };
+  const invitation = await app.request(origin + "/api/offers/" + terms.campaignId);
+  expect(invitation.status).toBe(503);
+  expect(invitation.headers.get("cache-control")).toBe("no-store");
+  expect(await invitation.json()).toEqual({ error: "CHAIN_UNAVAILABLE" });
+  expect((await app.request(origin + "/api/campaigns/" + terms.campaignId)).status).toBe(401);
+});

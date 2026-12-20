@@ -80,6 +80,17 @@ export function createCheckoutRoutes(
       return c.json({ error: "CONSENT_REQUIRED" }, 403);
     await next();
   };
+  app.get("/api/checkout/config", limitAttempts(180), (c) => {
+    c.header("Cache-Control", "no-store");
+    if (!checkout) return c.json({ error: "CHECKOUT_UNAVAILABLE" }, 503);
+    return c.json(checkout.deployment);
+  });
+  app.get("/api/offers/:id", limitAttempts(120), async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    if (!checkout) return c.json({ error: "CHECKOUT_UNAVAILABLE" }, 503);
+    return c.json(await checkout.publicOffer(campaignIdInput.parse(c.req.param("id"))));
+  });
   app.post("/api/campaigns/prepare", ...writes, consent, async (c) => {
     const profileDraft = c.var.checkout.profile === "meId" ? identityOfferDraft : offerDraft;
     const draft = z.union([campaignInput, profileDraft]).parse(await c.req.json());

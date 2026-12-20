@@ -31,7 +31,7 @@ export function limitAttempts(max: number): MiddlewareHandler<Env> {
 }
 
 // Browsers often omit Origin for same-origin GETs. Only accept that case
-// on the configured HTTPS origin with explicit Fetch Metadata and consent.
+// on the configured web origin with explicit Fetch Metadata and consent.
 // Session and CSRF checks run separately before any identity query.
 export function identityReadConsent(
   request: Request,

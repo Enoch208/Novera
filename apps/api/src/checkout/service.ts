@@ -270,8 +270,7 @@ export function createCheckout({
     return share(store.referral(code).code).url;
   }
 
-  async function resolve(code: string) {
-    const { campaignId, referrer } = store.referral(code);
+  async function publicOffer(campaignId: Hex) {
     const offer = store.campaign(campaignId);
     const { blockNumber, campaign, unavailable, fundingReceipt } = await inspect(offer);
     return {
@@ -285,7 +284,6 @@ export function createCheckout({
       remainingSlots: String(campaign.available / campaign.reward),
       termsHash: offer.termsHash,
       seller: offer.owner,
-      referrer: referrer.slice(0, 6) + "…" + referrer.slice(-4),
       price: String(campaign.price),
       reward: String(campaign.reward),
       endsAt: String(campaign.endsAt),
@@ -295,6 +293,12 @@ export function createCheckout({
       available: !unavailable,
       reason: unavailable,
     };
+  }
+
+  async function resolve(code: string) {
+    const { campaignId, referrer } = store.referral(code);
+    const offer = await publicOffer(campaignId);
+    return { ...offer, referrer: referrer.slice(0, 6) + "…" + referrer.slice(-4) };
   }
 
   function recordActivity(
@@ -663,6 +667,8 @@ export function createCheckout({
 
   return {
     profile,
+    deployment: { chainId, contract: address, mode: profile, origin: webOrigin },
+    publicOffer,
     prepare,
     enroll,
     referralUrl,

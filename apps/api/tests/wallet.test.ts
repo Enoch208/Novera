@@ -107,3 +107,18 @@ describe("wallet ownership", () => {
     },
   );
 });
+
+it("permits exact loopback previews and keeps deployed sign-in HTTPS only", () => {
+  const local = "http://localhost:3040";
+  vi.stubEnv("NODE_ENV", "development");
+  try {
+    const service = createWalletChallenges(local);
+    expect(service.issue(local, account).message).toContain("URI: " + local);
+    expect(() => service.issue("http://localhost:3000", account)).toThrow();
+    expect(() => createWalletChallenges("http://localhost.example:3040")).toThrow();
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => createWalletChallenges(local)).toThrow();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

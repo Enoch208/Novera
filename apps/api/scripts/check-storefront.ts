@@ -133,7 +133,15 @@ for (const mode of ["wallet", "meId"] as const)
             page.on("pageerror", (e) => errors.push(e.message));
             page.setDefaultTimeout(15000);
             let connected = false;
-            let approval: "deny" | "fund" | "pay" | undefined;
+            let approval:
+              | "deny"
+              | "fund"
+              | "pay"
+              | "confirmPickup"
+              | "finalize"
+              | "cancel"
+              | "withdraw"
+              | undefined;
             let prompts = 0;
             // Only the disposable account assigned to this context may authorize
             // an exact call to this local deployment. No secrets enter Chrome.
@@ -163,10 +171,10 @@ for (const mode of ["wallet", "meId"] as const)
               assert.equal(value.chainId, toHex(chain.id));
               assert.equal(
                 BigInt(value.value),
-                (decision === "fund" ? 10n : 20n) * evmUnitsPerUmec,
+                (decision === "fund" ? 10n : decision === "pay" ? 20n : 0n) * evmUnitsPerUmec,
               );
               const decoded = decodeFunctionData({ abi: checkoutAbi, data: value.data });
-              assert.equal(decoded.functionName, decision === "fund" ? "createCampaign" : "pay");
+              assert.equal(decoded.functionName, decision === "fund" ? "createCampaign" : decision);
               const hash = await rpc.sendTransaction({
                 account: wallet,
                 to: address,
@@ -176,7 +184,7 @@ for (const mode of ["wallet", "meId"] as const)
               });
               const receipt = await rpc.waitForTransactionReceipt({ hash, timeout: 10000 });
               assert.equal(receipt.status, "success");
-              if (decision === "fund") await rpc.mine({ blocks: 1 });
+              if (decision !== "pay") await rpc.mine({ blocks: 1 });
               return hash;
             });
             await page.addInitScript(() => {
@@ -223,6 +231,7 @@ for (const mode of ["wallet", "meId"] as const)
             referrer = await participant(source),
             customer = await participant(buyer);
           await shop.page.goto(origin + "/merchant/new");
+          await shop.page.locator('input[name="holdSeconds"]').fill("5");
           await shop.click("Review funding");
           await shop.consent();
           await shop.click("Connect and review fees");
@@ -233,6 +242,11 @@ for (const mode of ["wallet", "meId"] as const)
           await shop.wait("Funding confirmed");
           const invite = await shop.copy("Copy invitation");
           assert(invite.startsWith(origin + "/offers/"));
+          await shop.page.reload();
+          await shop.wait("Previous offer");
+          await shop.click("Check status");
+          await shop.wait("Funding confirmed");
+          assert.equal(await shop.copy("Copy invitation"), invite);
           await referrer.page.goto(invite);
           await referrer.wait("Recommend an offer");
           assert(!referrer.connected());
@@ -265,6 +279,38 @@ for (const mode of ["wallet", "meId"] as const)
           assert.equal(shop.count(), 1);
           assert.equal(referrer.count(), 0);
           assert.equal(customer.count(), 2);
+          if (mode === "wallet") {
+            await customer.click("Cancel order");
+            await customer.wait("Approve cancellation");
+            assert.equal(customer.count(), 2);
+            customer.approve("cancel");
+            await customer.click("Approve cancellation");
+            await customer.wait("Refund credit");
+            assert.equal(await rpc.getBalance({ address }), 30n * evmUnitsPerUmec);
+            await customer.click("Withdraw refund");
+            await customer.wait("Approve withdrawal");
+            customer.approve("withdraw");
+            await customer.click("Approve withdrawal");
+            await customer.wait("Refund withdrawn");
+            assert.equal(await rpc.getBalance({ address }), 10n * evmUnitsPerUmec);
+          } else {
+            await customer.click("Confirm pickup");
+            await customer.wait("I received my item");
+            assert.equal(customer.count(), 2);
+            customer.approve("confirmPickup");
+            await customer.click("I received my item");
+            await customer.wait("Pickup confirmed");
+            await rpc.increaseTime({ seconds: 6 });
+            await rpc.mine({ blocks: 2 });
+            await customer.click("Refresh order");
+            await customer.click("Finalize order");
+            await customer.wait("Approve settlement");
+            customer.approve("finalize");
+            await customer.click("Approve settlement");
+            await customer.wait("Sale finalized");
+          }
+          assert.equal(customer.count(), 4);
+          assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 3);
           assert.deepEqual(errors, []);
           process.stdout.write(
             JSON.stringify({
@@ -276,6 +322,7 @@ for (const mode of ["wallet", "meId"] as const)
               declined: true,
               recovered: true,
               payments: 1,
+              result: mode === "wallet" ? "refund withdrawn" : "sale finalized",
             }) + "\n",
           );
         } finally {

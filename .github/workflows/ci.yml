@@ -63,3 +63,4 @@ jobs:
       - run: pnpm check:me-funding
       - run: pnpm check:settlement
       - run: pnpm build
+      - run: pnpm check:browser-replay

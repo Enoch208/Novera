@@ -192,6 +192,16 @@ export function useCheckout(
       );
   }
 
+  function observe(session: Session, event: "open" | "checkoutStarted") {
+    if (!analytics || intent?.kind !== "pay") return;
+    // Optional counts must never delay a quote or the wallet request.
+    void request("referrals/" + intent.code + "/activity", {
+      csrf: session.csrfToken,
+      body: { event, consent: true },
+      key: retryKey.current + "-" + event,
+    }).catch(() => undefined);
+  }
+
   function begin() {
     void run(async (valid) => {
       if (!app || !ready || (needsConsent && !consent)) return;
@@ -218,18 +228,7 @@ export function useCheckout(
         return;
       }
       setBusy(intent.kind === "fund" ? "Checking funding" : "Checking eligibility");
-      if (intent.kind === "pay" && analytics) {
-        // Only count a signed-in visitor who explicitly opted in and chose checkout.
-        // Activity is independent of payment approval and never blocks eligibility.
-        const path = "referrals/" + intent.code + "/activity";
-        for (const event of ["open", "checkoutStarted"]) {
-          void request(path, {
-            csrf: session.csrfToken,
-            body: { event, consent: true },
-            key: retryKey.current + "-" + event,
-          }).catch(() => undefined);
-        }
-      }
+      observe(session, "open");
       const review = await prepare(intent, app, session, retryKey.current);
       await assertWallet(wallet, session.address);
       if (valid()) setContext({ review, session, wallet });
@@ -272,6 +271,7 @@ export function useCheckout(
       // Establish the recovery reference before leaving the browser. Cancellation
       // is definitive only when the wallet explicitly returns user rejection.
       saveAttempt(key, record);
+      observe(session, "checkoutStarted");
       setBusy("Waiting for your wallet");
       let sent;
       try {

@@ -87,8 +87,8 @@ function Summary({ data }: { data: Overview }) {
           ].map((row) => ({ ...row, mono: true }))}
         />
         <p className="text-muted">
-          Visits and starts count distinct wallets that chose to share checkout activity. Order and
-          withdrawal counts come from confirmed transactions.
+          Each opted-in wallet counts once per offer. Checking eligibility counts a visit. Choosing
+          Pay counts a start. Payments and withdrawals require confirmed transactions.
         </p>
       </details>
     </>

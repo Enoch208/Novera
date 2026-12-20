@@ -370,10 +370,32 @@ for (const [mode, scenario, width] of [
             );
             assert.equal(await repeat.page.locator("main a[href^='/orders/']").count(), 0);
             await repeat.page.getByRole("link", { name: "View your orders", exact: true }).click();
-            await repeat.page.waitForURL(origin+"/orders");
+            await repeat.page.waitForURL(origin + "/orders");
             await repeat.page.locator("main a[href^='/orders/']").first().waitFor();
             assert.equal(repeat.page.url(), origin + "/orders");
             assert.equal(repeat.count(), 0);
+          }
+          if (scenario === "refund") {
+            const visitor = account();
+            await rpc.setBalance({ address: visitor.address, value: 10n ** 20n });
+            const browsing = await participant(visitor);
+            await browsing.page.goto(url);
+            await browsing.page.getByText("Network and privacy", { exact: true }).click();
+            await browsing.page.getByRole("checkbox", { name: /Share checkout activity/ }).click();
+            const activity: string[] = [];
+            browsing.page.on("request", (r) => {
+              if (r.url().endsWith("/activity"))
+                activity.push(z.object({ event: z.string() }).parse(r.postDataJSON()).event);
+            });
+            const observed = browsing.page.waitForResponse(
+              (r) => r.url().endsWith("/activity") && r.ok(),
+            );
+            await browsing.click("Check eligibility");
+            await browsing.wait("Eligible");
+            await observed;
+            assert.deepEqual(activity, ["open"]);
+            assert.equal(browsing.count(), 0);
+            await browsing.page.close();
           }
           await customer.page.goto(url);
           await customer.wait("Review your order");
@@ -485,9 +507,10 @@ for (const [mode, scenario, width] of [
             ),
           );
           const row = csv.trim().split("\n").at(-1)?.split(",");
-          const count = scenario === "refund" ? "1" : "0";
-          assert.deepEqual(row?.slice(9, 12), [count, count, "1"]);
-          await operator.wait(count + " of " + count + " visits");
+          const visits = scenario === "refund" ? "2" : "0";
+          const starts = scenario === "refund" ? "1" : "0";
+          assert.deepEqual(row?.slice(9, 12), [visits, starts, "1"]);
+          await operator.wait(starts + " of " + visits + " visits");
           await operator.page.getByRole("link", { name: "Manage offer", exact: true }).click();
           await operator.wait("Reserved rewards stay with open orders.");
           const terms = operator.page.getByText("Offer terms", { exact: true });

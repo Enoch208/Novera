@@ -247,7 +247,7 @@ export function CheckoutPanel({
               checked={flow.analytics}
               disabled={!!busy}
               onCheckedChange={flow.shareActivity}
-              description="Optional. When you check eligibility, Novera counts this wallet’s visit and checkout start in the shop’s totals."
+              description="Optional. Checking eligibility counts a visit. Choosing Pay counts a checkout start, even if you decline in your wallet."
             />
           )}
           <CopyField

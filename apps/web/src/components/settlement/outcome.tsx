@@ -69,15 +69,26 @@ export function Outcome({
           </h2>
           {result.order.status === "paid" ? (
             <>
-              <p>Collect by {when(result.order.payment.pickupBy)}.</p>
-              <p className="text-body text-sm">
-                Confirm pickup only after you receive your item. The return window starts at
-                confirmation.
+              <p>
+                {result.order.actions.some((a) => a.method === "expirePickup")
+                  ? "Pickup ended"
+                  : "Collect by"}{" "}
+                {when(result.order.payment.pickupBy)}.
               </p>
+              {result.order.actions.some((a) => a.method === "confirmPickup") && (
+                <p className="text-body text-sm">
+                  Confirm pickup only after you receive your item. The return window starts at
+                  confirmation.
+                </p>
+              )}
             </>
-          ) : (
-            <p>Order status · {result.order.status}</p>
-          )}
+          ) : result.order.status === "cancelled" ? (
+            <p>Order cancelled</p>
+          ) : result.order.status === "expired" ? (
+            <p>Pickup expired</p>
+          ) : result.order.status === "refunded" ? (
+            <p>Refund approved</p>
+          ) : null}
         </div>
       )}
       <div className="space-y-1.5">

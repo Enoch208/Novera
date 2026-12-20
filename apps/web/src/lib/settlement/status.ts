@@ -4,6 +4,15 @@ import { amount, fundingReceipt, hash, walletAddress, type Deployment } from "./
 import { requireMatch } from "./payment";
 import { CheckoutIssue, request, type Session } from "./wallet";
 
+export const buyerOperation = z.enum([
+  "confirmPickup",
+  "cancel",
+  "expirePickup",
+  "finalize",
+  "withdraw",
+]);
+export type BuyerOperation = z.infer<typeof buyerOperation>;
+const followUp = z.object({ operation: buyerOperation, id: hash, hash: hash.optional() });
 export const attempt = z.object({
   operation: z.enum(["fund", "pay"]),
   id: hash,
@@ -11,6 +20,7 @@ export const attempt = z.object({
   contract: walletAddress,
   hash: hash.optional(),
   confirmed: z.literal(true).optional(),
+  action: followUp.optional(),
   value: amount,
   deadline: amount,
 });
@@ -58,14 +68,28 @@ const order = z.object({
   buyer: walletAddress,
   linkCommitment: hash,
   price: amount,
-  status: z.string(),
+  status: z.enum(["paid", "holding", "cancelled", "expired", "refunded", "finalized"]),
+  readyAt: amount.nullable(),
+  pickup: z.object({ transaction: hash, unlockAt: amount }).nullable(),
+  resolution: z.object({ transaction: hash }).nullable(),
+  actions: z.array(z.object({ method: buyerOperation })),
+  credits: z.array(
+    z.object({
+      kind: z.enum(["buyerRefund", "saleProceeds", "referralReward"]),
+      amount,
+      allocationId: hash,
+      payee: walletAddress,
+      withdrawn: z.object({ transaction: hash }).nullable(),
+    }),
+  ),
   payment: z.object({ transaction: hash, pickupBy: amount }),
   confirmationState: z.enum(["confirming", "confirmed"]),
 });
+export type BuyerOrder = z.infer<typeof order>;
 const tracked = z.object({
   hash,
   id: hash,
-  operation: z.enum(["fund", "pay"]),
+  operation: z.union([buyerOperation, z.enum(["fund", "pay"])]),
   status: z.enum(["confirmed", "confirming", "reverted", "unseen", "pending"]),
 });
 export type Success =
@@ -82,17 +106,20 @@ export async function reconcile(
   requireMatch(app.contract === record.contract && wallet === session.address);
   const csrf = session.csrfToken;
   let verified;
-  if (record.hash) {
+  requireMatch(operation === (code ? "pay" : "fund") && (!record.action || operation === "pay"));
+  const submitted = record.action ?? record;
+  if (submitted.hash) {
     const { trackingId } = z.object({ trackingId: hash }).parse(
       await request("transactions", {
-        body: { id, operation, hash: record.hash },
-        key: "track-" + record.hash,
+        body: { id: submitted.id, operation: submitted.operation, hash: submitted.hash },
+        key: "track-" + submitted.hash,
         csrf,
       }),
     );
     const result = tracked.parse(await request("transactions/" + trackingId, { csrf }));
-    requireMatch(result.id === id && result.operation === operation);
-    if (result.status === "reverted") throw new CheckoutIssue("REVERTED");
+    requireMatch(result.id === submitted.id && result.operation === submitted.operation);
+    if (result.status === "reverted")
+      throw new CheckoutIssue(record.action ? "ACTION_REVERTED" : "REVERTED");
     if (result.status !== "confirmed") return null;
     verified = result.hash;
   }
@@ -114,6 +141,7 @@ export async function reconcile(
   const raw = await request("orders/" + id, { csrf });
   if (z.object({ status: z.literal("awaitingPayment") }).safeParse(raw).success) return null;
   const result = order.parse(raw);
+  const payment = record.action ? record.hash : verified;
   requireMatch(
     result.orderId === id &&
       result.contract === app.contract &&
@@ -121,7 +149,19 @@ export async function reconcile(
       result.buyer === wallet &&
       code &&
       result.linkCommitment === keccak256(stringToHex(code)) &&
-      (!verified || result.payment.transaction === verified),
+      (!payment || result.payment.transaction === payment),
   );
-  return result.confirmationState === "confirmed" ? { type: "paid", order: result } : null;
+  if (result.confirmationState !== "confirmed") return null;
+  if (record.action) {
+    const { operation, id } = record.action;
+    const proof =
+      operation === "confirmPickup"
+        ? result.pickup
+        : operation === "withdraw"
+          ? result.credits.find((c) => c.allocationId === id && c.payee === wallet)?.withdrawn
+          : result.resolution;
+    if (!proof) return null;
+    requireMatch(!verified || proof.transaction === verified);
+  }
+  return { type: "paid", order: result };
 }

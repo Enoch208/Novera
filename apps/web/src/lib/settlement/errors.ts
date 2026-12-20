@@ -29,6 +29,8 @@ const messages: Record<string, string> = {
   ME_ID_MALFORMED: "ME Hub returned an incomplete ID record. Please try again later.",
   ENROLLMENT_CHANGED: "The referral details changed. Ask for a new link.",
   CALL_REVERTED: "The contract declined this request. Refresh the offer to check availability.",
+  ACTION_REVERTED:
+    "The update reverted. Check the order again before retrying. Network fees may still apply.",
   REVERTED:
     "The transaction reverted. The contract didn’t take the payment. Network fees may still apply.",
   FEE_CHANGED: "The estimated network fee increased. Review the new total before approving.",

@@ -4,6 +4,7 @@ import {
   eligibilityMode,
   evmUnitsPerUmec,
   hashCampaignTerms,
+  hubFeeReserve,
   policyVersion,
   walletBuyerTag,
   walletMerchantScope,
@@ -35,15 +36,36 @@ const transaction = z.object({
   data: bytes,
   value: amount,
 });
-const simulated = z.object({
+const simulation = z.object({
   status: z.literal("simulated"),
   transaction,
-  deadline: amount,
+  gasPrice: amount,
+  gasEstimate: amount,
   timestamp: amount,
   gasLimit: amount,
   feeReserveEvm: amount,
   requiredBalanceEvm: amount,
 });
+export const simulated = simulation.extend({ deadline: amount });
+export const actionPreview = simulation.extend({ deadline: z.null() });
+export function checkSimulation(
+  preview: z.infer<typeof simulation>,
+  app: Deployment,
+  owner: Address,
+) {
+  const gas = BigInt(preview.gasLimit);
+  const price = BigInt(preview.gasPrice);
+  const fee = hubFeeReserve(gas, price);
+  requireMatch(
+    preview.transaction.to === app.contract &&
+      preview.transaction.from === owner &&
+      gas > 0n &&
+      price > 0n &&
+      gas >= BigInt(preview.gasEstimate) &&
+      BigInt(preview.feeReserveEvm) === fee &&
+      BigInt(preview.requiredBalanceEvm) === BigInt(preview.transaction.value) + fee,
+  );
+}
 export type Payment = Exclude<Intent, { kind: "enroll" }>;
 export type Review = { id: Hex; preview: z.infer<typeof simulated>; endsAt: string };
 export function requireMatch(test: unknown): asserts test {
@@ -66,18 +88,13 @@ export function inspectPayment(
   raw: unknown,
 ): Review {
   const preview = simulated.parse(raw);
+  checkSimulation(preview, app, owner);
   const { transaction: tx } = preview;
   const call = decodeFunctionData({ abi: checkoutAbi, data: tx.data });
   const now = BigInt(preview.timestamp);
   const deadline = BigInt(preview.deadline);
   const value = BigInt(tx.value);
-  requireMatch(
-    tx.to === app.contract &&
-      tx.from === owner &&
-      deadline > now &&
-      deadline <= now + 120n &&
-      BigInt(preview.requiredBalanceEvm) === value + BigInt(preview.feeReserveEvm),
-  );
+  requireMatch(deadline > now && deadline <= now + 120n);
   if (intent.kind === "fund") {
     requireMatch(call.functionName === "createCampaign");
     const [terms, p] = call.args;

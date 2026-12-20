@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { CopyField } from "@/components/ui/copy-field";
 import { Badge } from "@/components/ui/badge";
 import { money, short, when, type Deployment } from "@/lib/settlement/offer";
+import { BuyerControls } from "./buyer-controls";
 import { Outcome } from "./outcome";
 import type { useCheckout } from "./use-checkout";
 
@@ -37,11 +38,13 @@ export function CheckoutPanel({
   }, [stage]);
   if (result)
     return (
-      <section ref={panel} tabIndex={-1} className="outline-none">
+      <section ref={panel} tabIndex={-1} className="space-y-4 outline-none">
         <Outcome result={result} origin={app.origin} />
+        {result.type === "paid" && <BuyerControls order={result.order} flow={flow} />}
       </section>
     );
   if (!available && !saved) return null;
+  const submitted = saved?.action ? saved.action.hash : saved?.hash;
   const label =
     issue === "WRONG_CHAIN"
       ? "Switch to ME Hub"
@@ -58,12 +61,14 @@ export function CheckoutPanel({
     <section ref={panel} tabIndex={-1} className="scroll-mt-24 scroll-mb-6 space-y-4 outline-none">
       {saved ? (
         <div className="space-y-2" role="status">
-          <Badge dot tone={saved.confirmed ? "ink" : "amber"}>
-            {saved.confirmed
-              ? merchant
-                ? "Previous offer"
-                : "Previous order"
-              : (merchant ? "Funding" : "Payment") + " awaiting confirmation"}
+          <Badge dot tone={saved.confirmed && !saved.action ? "ink" : "amber"}>
+            {saved.action
+              ? "Order update pending"
+              : saved.confirmed
+                ? merchant
+                  ? "Previous offer"
+                  : "Previous order"
+                : (merchant ? "Funding" : "Payment") + " awaiting confirmation"}
           </Badge>
           <p className="text-body text-sm">
             {saved.confirmed
@@ -74,9 +79,9 @@ export function CheckoutPanel({
                 (merchant ? "deposit" : "payment") +
                 " while the result is unknown."}
           </p>
-          {saved.hash && (
+          {submitted && (
             <CopyField
-              value={saved.hash}
+              value={submitted}
               label="Copy submitted transaction"
               copiedMessage="Transaction hash copied"
             />

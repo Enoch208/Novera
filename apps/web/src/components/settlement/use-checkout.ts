@@ -21,8 +21,10 @@ import {
   saveAttempt,
   storageKey,
   type Attempt,
+  type BuyerOperation,
   type Success,
 } from "@/lib/settlement/status";
+import { reviewAction, type ActionReview } from "@/lib/settlement/buyer";
 import { explain } from "@/lib/settlement/errors";
 
 type Context = { session: Session; wallet: Wallet; review: Review };
@@ -39,6 +41,7 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
   const [pending, setPending] = useState<Attempt | null>(null);
   const [result, setResult] = useState<Result>();
   const [context, setContext] = useState<Context>();
+  const [action, setAction] = useState<ActionReview>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
@@ -58,6 +61,7 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
       generation.current++;
       guard.current = false;
       setContext(undefined);
+      setAction(undefined);
       setResult(undefined);
       setBusy("");
       setIssue("ACCOUNT_CHANGED");
@@ -105,7 +109,13 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
         clearAttempt(key);
         setPending(null);
       }
+      if (error instanceof CheckoutIssue && error.message === "ACTION_REVERTED") {
+        const receipt = resumeAttempt(key);
+        if (receipt?.action) saveAttempt(key, { ...receipt, action: undefined });
+        setPending(null);
+      }
       if (!rejected(error)) {
+        setAction(undefined);
         setContext(undefined);
         retryKey.current = "";
       }
@@ -129,7 +139,8 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
           confirmed.type === "funded"
             ? confirmed.campaign.fundingReceipt.transaction
             : confirmed.order.payment.transaction;
-        saveAttempt(key, { ...record, hash, confirmed: true });
+        saveAttempt(key, { ...record, hash, confirmed: true, action: undefined });
+        setAction(undefined);
         setPending(null);
         setResult(confirmed);
         return;
@@ -226,6 +237,63 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
       await check(submitted, session, valid);
     });
   }
+  function manage(operation?: BuyerOperation, approve = false) {
+    if (!app || result?.type !== "paid" || !code) return;
+    const { order } = result;
+    void run(async (valid) => {
+      const receipt = resumeAttempt(key);
+      requireMatch(receipt && receipt.confirmed && receipt.id === order.orderId && !receipt.action);
+      setBusy("Checking order");
+      const wallet = browserWallet();
+      const session = await signIn(app, wallet, order.buyer);
+      if (!valid()) return;
+      if (!operation) return check(receipt, session, valid);
+      const latest = await reviewAction(app, order, operation, session);
+      await assertWallet(wallet, session.address);
+      if (!valid()) return;
+      if (!approve) {
+        setAction(latest);
+        return;
+      }
+      requireMatch(
+        action &&
+          action.operation === operation &&
+          action.preview.transaction.data === latest.preview.transaction.data,
+      );
+      if (BigInt(latest.preview.feeReserveEvm) > BigInt(action.preview.feeReserveEvm)) {
+        setAction(latest);
+        problem(new CheckoutIssue("FEE_CHANGED"));
+        return;
+      }
+      const next = { operation, id: latest.id };
+      const record = { ...receipt, action: next };
+      saveAttempt(key, record);
+      setBusy("Waiting for your wallet");
+      let sent;
+      try {
+        sent = hash.parse(await send(wallet, latest.preview.transaction));
+      } catch (error) {
+        if (rejected(error)) saveAttempt(key, receipt);
+        else if (valid()) {
+          setResult(undefined);
+          setPending(record);
+        }
+        throw error;
+      }
+      const submitted = { ...receipt, action: { ...next, hash: sent } };
+      saveAttempt(key, submitted);
+      if (!valid()) return;
+      setAction(undefined);
+      setResult(undefined);
+      setPending(submitted);
+      await check(submitted, session, valid);
+    });
+  }
+  function dismissAction() {
+    setAction(undefined);
+    setMessage("");
+    setIssue("");
+  }
   function reset() {
     if (result?.type === "funded" || saved?.confirmed) clearAttempt(key);
     generation.current++;
@@ -249,6 +317,9 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
     agree,
     begin,
     approve,
+    manage,
+    action,
+    dismissAction,
     context,
     saved,
     result,

@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 const post =
   /^(?:auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|orders\/quote|transactions)$/;
 const get =
-  /^(?:me\/attempts|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay))\/0x[\da-fA-F]{64})$/;
+  /^(?:me\/attempts|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|withdraw))\/0x[\da-fA-F]{64})$/;
 const cookie = "__Host-novera_session";
 const safeHeaders = {
   "Cache-Control": "private, no-store",

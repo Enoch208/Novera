@@ -57,19 +57,23 @@ export const createRpcFetch = (
   const shutdown = new AbortController();
   const fetcher: typeof fetch = async (input, init) => {
     const caller = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    const timeout = options.timeoutMs ?? 8000;
+    const deadline = performance.now() + timeout;
     const signal = AbortSignal.any([
       shutdown.signal,
-      AbortSignal.timeout(options.timeoutMs ?? 8000),
+      AbortSignal.timeout(timeout),
       ...(caller ? [caller] : []),
     ]);
     const canRetry = retryableRead(init?.body);
     for (let attempt = 0; ; attempt++) {
       let response: Response;
       try {
-        response = await scheduler.schedule(
-          () => (options.fetcher ?? fetch)(input, { ...init, signal }),
-          signal,
-        );
+        response = await scheduler.schedule(() => {
+          // After an event-loop stall, a slot can open before the timeout callback runs.
+          if (performance.now() >= deadline)
+            throw new ApiProblem(503, "UPSTREAM_UNAVAILABLE", "The RPC request timed out.", true);
+          return (options.fetcher ?? fetch)(input, { ...init, signal });
+        }, signal);
       } catch (error) {
         if (error instanceof ApiProblem) throw error;
         throw new ApiProblem(

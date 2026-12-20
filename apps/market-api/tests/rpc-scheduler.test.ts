@@ -119,6 +119,20 @@ describe("shared RPC scheduling", () => {
     rpc.stop();
   });
 
+  it("does not send queued reads if the monotonic deadline has passed before the abort callback", async () => {
+    vi.useFakeTimers();
+    const send = vi.fn(() => Promise.resolve(reply()));
+    const rpc = createRpcFetch({ fetcher: send, timeoutMs: 50, requestsPerSecond: 5 });
+    await rpc.fetch(endpoint, request());
+    const queued = expect(rpc.fetch(endpoint, request())).rejects.toMatchObject({
+      code: "UPSTREAM_UNAVAILABLE",
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    await queued;
+    expect(send).toHaveBeenCalledTimes(1);
+    rpc.stop();
+  });
+
   it("cancels an active request and expires queued requests before they reach the provider", async () => {
     const send = vi.fn(
       (_input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>

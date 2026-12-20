@@ -307,7 +307,34 @@ for (const [mode, scenario, width] of [
           await customer.wait("Payment awaiting confirmation");
           await customer.page.reload();
           await customer.wait("Check status");
+          // Reconnect from another browser with no original tab, session or referral code.
+          const recovery = await participant(buyer);
+          if (scenario === "cancel") {
+            await recovery.page.route(
+              "**/me/dashboard/buyer",
+              async (route) => {
+                await route.fulfill({
+                  status: 503,
+                  json: { error: "CHAIN_UNAVAILABLE", stale: true, lastSyncedBlock: "3" },
+                });
+              },
+              { times: 1 },
+            );
+          }
+          await recovery.page.goto(origin + "/orders");
+          await recovery.click("Connect wallet");
+          if (scenario === "cancel") await recovery.wait("last verified block was 3");
+          await recovery.page.getByText("Find a payment", { exact: true }).click();
+          await recovery.click("Check status");
+          await recovery.wait("Waiting for confirmations");
+          assert.equal(await recovery.page.getByRole("link", { name: "View order" }).count(), 0);
           await rpc.mine({ blocks: 1 });
+          await recovery.click("Check status");
+          await recovery.wait("Payment confirmed · Checked at block");
+          assert.match(await recovery.copy("Copy transaction hash"), /^0x[0-9a-fA-F]{64}$/);
+          await recovery.page.getByRole("link", { name: "View order", exact: true }).click();
+          await recovery.wait("Payment details");
+          assert.equal(recovery.count(), 0);
           await customer.click("Check status");
           await customer.wait("Payment confirmed");
           assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 1);
@@ -319,6 +346,12 @@ for (const [mode, scenario, width] of [
           await operator.page.goto(origin + "/merchant");
           await operator.click("Connect wallet");
           await operator.wait("Awaiting pickup");
+          const deposits = operator.page.getByText("Check past deposits", { exact: true });
+          await deposits.click();
+          await operator.click("Check status");
+          await operator.wait("Deposit confirmed · Checked at block");
+          assert.equal(operator.count(), 0);
+          await deposits.click();
           await operator.page.getByText("Campaign report", { exact: true }).click();
           const download = operator.page.waitForEvent("download");
           await operator.click("Download CSV");

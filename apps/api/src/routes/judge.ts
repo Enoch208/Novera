@@ -48,7 +48,12 @@ export function judgeRoutes(read = checkRun, now = Date.now) {
   app.get("/judge/replay", limitAttempts(120), (c) => {
     c.header("Cache-Control", "public, max-age=300");
     c.header("X-Content-Type-Options", "nosniff");
-    return c.json(recordedHistory());
+    try {
+      return c.json(recordedHistory());
+    } catch {
+      c.header("Cache-Control", "no-store");
+      return c.json({ status: "unavailable" }, 503);
+    }
   });
   app.get("/judge", limitAttempts(60), async (c) => {
     c.header("Cache-Control", "no-store");

@@ -87,3 +87,34 @@ it("serves only historical, redacted evidence when the provider is unreachable",
   expect(await failed.json()).toEqual({ status: "unavailable", lastVerifiedAt: null });
   expect((await api.request("/judge/replay", { method: "POST" })).status).toBe(404);
 });
+
+it("checks the archived event order, amounts, actors and private fields before replay", async () => {
+  const { readHistory, recordedHistory } = await import("../scripts/me/history.ts");
+  const replay = recordedHistory();
+  const [refund, sale] = replay.receipts;
+  if (!refund || !sale) throw Error("Missing history");
+  expect(readHistory(replay)).toEqual(replay);
+  for (const value of [
+    { ...replay, session: "private" },
+    { ...replay, receipts: [{ ...refund, did: "private" }, sale] },
+    { ...replay, transactions: replay.transactions.map((t) => ({ ...t, address: "private" })) },
+    { ...replay, receipts: [{ ...refund, referrer: sale.referrer }, sale] },
+    { ...replay, receipts: [{ ...refund, reward: "1" }, sale] },
+    {
+      ...replay,
+      receipts: [
+        {
+          ...refund,
+          timeline: refund.timeline.map((e) => ({
+            ...e,
+            timestamp: String(BigInt(e.timestamp) + 1n),
+          })),
+        },
+        sale,
+      ],
+    },
+    { ...replay, transactions: replay.transactions.slice().reverse() },
+    { ...replay, verified: true },
+  ])
+    expect(() => readHistory(value)).toThrow();
+});

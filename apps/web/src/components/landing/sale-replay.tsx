@@ -63,8 +63,8 @@ export function SaleReplay({ replay }: { replay: Replay }) {
         </div>
         <div className="order-2 space-y-3 md:order-1" aria-live="polite" aria-atomic="true">
           <p className="text-muted text-sm tabular-nums">
-            Step {step + 1} of {frames.length} ·{" "}
-            {frame.blocked ? "Policy check" : timestampUtc.slice(11, 19) + " UTC"}
+            Step {step + 1} of {frames.length} · {frame.blocked ? "Policy check after " : ""}
+            {timestampUtc.slice(11, 19) + " UTC"}
           </p>
           <h2 className="font-display text-2xl font-medium">{frame.title}</h2>
           <p className="text-body max-w-3xl">{frame.detail}</p>

@@ -1,4 +1,5 @@
 "use client";
+import { formatUnits } from "viem";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Verification } from "@/lib/settlement/reader";
@@ -34,7 +35,10 @@ export function LiveCheck() {
       >
         {result ? "Check again" : "Check live on ME"}
       </Button>
-      <div role="status" className="text-muted empty:hidden text-sm">
+      <div
+        role="status"
+        className="text-muted text-sm tabular-nums [overflow-wrap:anywhere] empty:hidden"
+      >
         {checking
           ? "Checking all 14 transactions. You can keep watching."
           : result &&
@@ -45,6 +49,10 @@ export function LiveCheck() {
                     ? "14 transactions verified"
                     : "14 transactions matched by logs only"}
                 </span>
+                <p>
+                  Current balance · {formatUnits(BigInt(result.observed.currentBalanceEvm), 10)}{" "}
+                  umec
+                </p>
                 <p>
                   Block {result.observed.currentBlock} · {result.observed.checkedAt.slice(11, 19)}{" "}
                   UTC

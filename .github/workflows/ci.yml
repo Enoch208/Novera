@@ -1,0 +1,59 @@
+name: Check workspace
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Node 24
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "24"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          cache: true
+      - name: Set up Foundry
+        uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09
+        with:
+          version: v1.5.1
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Use PostgreSQL tools from the runner
+        run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+      - name: Check indexer types
+        working-directory: indexer
+        env:
+          MONAD_RPC_URL: http://127.0.0.1:1
+          NOVERA_START_BLOCK: "0"
+          NOVERA_PROTOCOL_ADDRESS: "0x1111111111111111111111111111111111111111"
+          NOVERA_TOKEN_ADDRESS: "0x2222222222222222222222222222222222222222"
+        run: |
+          pnpm install --ignore-workspace --frozen-lockfile
+          pnpm codegen
+          pnpm typecheck
+      - run: pnpm typecheck
+      - run: pnpm lint:market
+      - run: pnpm format:check
+      - name: Check contracts and generated interfaces
+        run: |
+          pnpm --filter @novera/contracts exec forge fmt --check
+          pnpm --filter @novera/market-contracts exec forge fmt --check
+          pnpm contracts:test
+          pnpm market:test
+          pnpm market:abi
+          git diff --exit-code packages/market-protocol/src/abi
+      - run: pnpm check:market
+      - run: pnpm check:checkout
+      - run: pnpm check:settlement
+      - run: pnpm build

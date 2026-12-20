@@ -64,3 +64,4 @@ jobs:
       - run: pnpm check:settlement
       - run: pnpm build
       - run: pnpm check:browser-replay
+      - run: pnpm check:storefront

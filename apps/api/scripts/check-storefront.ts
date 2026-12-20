@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { serve } from "@hono/node-server";
+import {
+  eligibilityMode,
+  evmUnitsPerUmec,
+  metaEarthTestnetId,
+  checkoutAbi,
+} from "@novera/protocol";
+import {
+  createTestClient,
+  decodeFunctionData,
+  defineChain,
+  getAddress,
+  hexToString,
+  http,
+  isHex,
+  keccak256,
+  publicActions,
+  toHex,
+  walletActions,
+  type Abi,
+  type Hex,
+} from "viem";
+import { foundry } from "viem/chains";
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { z } from "zod";
+import { withAnvil } from "../../../scripts/anvil.ts";
+import { createApi } from "../src/app.ts";
+import { createCheckout } from "../src/checkout/service.ts";
+import { settlementReader } from "../src/checkout/chain.ts";
+import { identityPolicy } from "../src/identity/policy.ts";
+import { withProductionWeb } from "./browser/production.ts";
+
+const artifact = new URL(
+  "../../../packages/contracts/out/NoveraSettlement.sol/NoveraSettlement.json",
+  import.meta.url,
+);
+const { abi, bytecode } = JSON.parse(await readFile(artifact, "utf8")) as {
+  abi: Abi;
+  bytecode: { object: Hex };
+};
+const chain = defineChain({ ...foundry, id: metaEarthTestnetId });
+const account = () => privateKeyToAccount(generatePrivateKey());
+const call = z.object({ method: z.string(), params: z.array(z.unknown()).optional() });
+const tx = z.object({
+  to: z.string(),
+  from: z.string(),
+  value: z.string(),
+  chainId: z.string(),
+  data: z.string().refine(isHex),
+});
+type Bridge = { requestFixture: (input: unknown) => Promise<unknown> };
+
+for (const mode of ["wallet", "meId"] as const)
+  await withAnvil(chain.id, async (port) => {
+    const transport = http("http://127.0.0.1:" + String(port), { retryCount: 0 });
+    const rpc = createTestClient({
+      mode: "anvil",
+      chain,
+      transport,
+      cacheTime: 0,
+      pollingInterval: 50,
+    })
+      .extend(publicActions)
+      .extend(walletActions);
+    const signer = account(),
+      seller = account(),
+      source = account(),
+      buyer = account();
+    for (const address of [seller.address, source.address, buyer.address])
+      await rpc.setBalance({ address, value: 10n ** 20n });
+    const policy = eligibilityMode[mode];
+    const deploy = await rpc.deployContract({
+      account: seller,
+      abi,
+      bytecode: bytecode.object,
+      args: [signer.address, policy],
+    });
+    const { contractAddress } = await rpc.waitForTransactionReceipt({
+      hash: deploy,
+      timeout: 10000,
+    });
+    assert(contractAddress);
+    const address = getAddress(contractAddress);
+    const code = await rpc.getCode({ address });
+    assert(code);
+    const pin = {
+      checkpoint: (await rpc.getBlock({ blockNumber: 1n })).hash,
+      codeHash: keccak256(code),
+    };
+    let app: ReturnType<typeof createApi> | undefined;
+    const server = serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request, env) => app?.fetch(request, env) ?? new Response(null, { status: 503 }),
+    });
+    await once(server, "listening");
+    try {
+      const endpoint = server.address();
+      assert(endpoint && typeof endpoint === "object");
+      await withProductionWeb(endpoint.port, address, async (origin, browser) => {
+        const identity = identityPolicy(address, generatePrivateKey(), (wallet) =>
+          Promise.resolve({ status: "linked", did: "fixture-" + wallet }),
+        );
+        const checkout = createCheckout({
+          address,
+          signer,
+          transport,
+          path: ":memory:",
+          webOrigin: origin,
+          quantum: evmUnitsPerUmec,
+          confirmations: 2,
+          read: settlementReader(transport, address, signer.address, policy, pin),
+          ...(mode === "meId" ? { identity } : {}),
+        });
+        app = createApi(origin, checkout, () => Promise.resolve("linked"));
+        try {
+          const errors: string[] = [];
+          async function participant(wallet: PrivateKeyAccount) {
+            const page = await browser.newPage({
+              viewport: { width: 390, height: 844 },
+              isMobile: true,
+              hasTouch: true,
+              reducedMotion: "reduce",
+              serviceWorkers: "block",
+              permissions: ["clipboard-read", "clipboard-write"],
+            });
+            await page.route("**/*", (route) =>
+              new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+            );
+            page.on("pageerror", (e) => errors.push(e.message));
+            page.setDefaultTimeout(15000);
+            let connected = false;
+            let approval: "deny" | "fund" | "pay" | undefined;
+            let prompts = 0;
+            // Only the disposable account assigned to this context may authorize
+            // an exact call to this local deployment. No secrets enter Chrome.
+            await page.exposeFunction("requestFixture", async (input: unknown) => {
+              const { method, params = [] } = call.parse(input);
+              if (method === "eth_chainId") return toHex(chain.id);
+              if (method === "eth_accounts") return connected ? [wallet.address] : [];
+              if (method === "eth_requestAccounts") {
+                connected = true;
+                return [wallet.address];
+              }
+              if (method === "personal_sign") {
+                assert(connected && isHex(params[0]) && params[1] === wallet.address);
+                const message = hexToString(params[0]);
+                assert(message.includes("URI: " + origin) && message.includes("Chain ID: 400"));
+                return wallet.signMessage({ message });
+              }
+              if (method !== "eth_sendTransaction") return null;
+              prompts++;
+              const decision = approval;
+              approval = undefined;
+              if (decision === "deny") return { rejected: true };
+              assert(connected && decision);
+              const value = tx.parse(params[0]);
+              assert.equal(value.to, address);
+              assert.equal(value.from, wallet.address);
+              assert.equal(value.chainId, toHex(chain.id));
+              assert.equal(
+                BigInt(value.value),
+                (decision === "fund" ? 10n : 20n) * evmUnitsPerUmec,
+              );
+              const decoded = decodeFunctionData({ abi: checkoutAbi, data: value.data });
+              assert.equal(decoded.functionName, decision === "fund" ? "createCampaign" : "pay");
+              const hash = await rpc.sendTransaction({
+                account: wallet,
+                to: address,
+                data: value.data,
+                value: BigInt(value.value),
+                gas: 650000n,
+              });
+              const receipt = await rpc.waitForTransactionReceipt({ hash, timeout: 10000 });
+              assert.equal(receipt.status, "success");
+              if (decision === "fund") await rpc.mine({ blocks: 1 });
+              return hash;
+            });
+            await page.addInitScript(() => {
+              const bridge = globalThis as unknown as Bridge;
+              Object.defineProperty(globalThis, "ethereum", {
+                value: {
+                  on: () => undefined,
+                  removeListener: () => undefined,
+                  request: async (input: unknown) => {
+                    const result = await bridge.requestFixture(input);
+                    if (result && typeof result === "object" && "rejected" in result)
+                      throw Object.assign(Error("Declined"), { code: 4001 });
+                    return result;
+                  },
+                },
+              });
+            });
+            const wait = (label: string) =>
+              page.getByText(label, { exact: false }).first().waitFor();
+            const click = async (label: string) => {
+              await page.getByRole("button", { name: label, exact: true }).click();
+            };
+            const consent = async () => {
+              if (mode === "meId") await page.getByRole("checkbox").click();
+            };
+            const copy = async (label: string) => {
+              await click(label);
+              return page.evaluate<string>("navigator.clipboard.readText()");
+            };
+            return {
+              page,
+              click,
+              wait,
+              consent,
+              copy,
+              approve: (value: typeof approval) => {
+                approval = value;
+              },
+              count: () => prompts,
+              connected: () => connected,
+            };
+          }
+          const shop = await participant(seller),
+            referrer = await participant(source),
+            customer = await participant(buyer);
+          await shop.page.goto(origin + "/merchant/new");
+          await shop.click("Review funding");
+          await shop.consent();
+          await shop.click("Connect and review fees");
+          await shop.wait("Ready to fund");
+          assert.equal(shop.count(), 0);
+          shop.approve("fund");
+          await shop.click("Fund offer · 10 umec");
+          await shop.wait("Funding confirmed");
+          const invite = await shop.copy("Copy invitation");
+          assert(invite.startsWith(origin + "/offers/"));
+          await referrer.page.goto(invite);
+          await referrer.wait("Recommend an offer");
+          assert(!referrer.connected());
+          await referrer.consent();
+          await referrer.click("Get my link");
+          await referrer.wait("Your recommendation link");
+          const url = await referrer.copy("Copy buyer link");
+          assert(url.startsWith(origin + "/r/"));
+          await customer.page.goto(url);
+          await customer.wait("Review your order");
+          assert(!customer.connected());
+          await customer.consent();
+          await customer.click("Check eligibility");
+          await customer.wait("Eligible");
+          assert.equal(customer.count(), 0);
+          customer.approve("deny");
+          await customer.click("Pay 20 umec");
+          await customer.wait("declined");
+          assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 0);
+          customer.approve("pay");
+          await customer.click("Pay 20 umec");
+          await customer.wait("Payment awaiting confirmation");
+          await customer.page.reload();
+          await customer.wait("Check status");
+          await rpc.mine({ blocks: 1 });
+          await customer.click("Check status");
+          await customer.wait("Payment confirmed");
+          assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 1);
+          assert.equal(await rpc.getBalance({ address }), 30n * evmUnitsPerUmec);
+          assert.equal(shop.count(), 1);
+          assert.equal(referrer.count(), 0);
+          assert.equal(customer.count(), 2);
+          assert.deepEqual(errors, []);
+          process.stdout.write(
+            JSON.stringify({
+              mode,
+              network: "local-anvil",
+              wallet: "fixture",
+              funded: true,
+              referral: true,
+              declined: true,
+              recovered: true,
+              payments: 1,
+            }) + "\n",
+          );
+        } finally {
+          checkout.close();
+        }
+      });
+    } finally {
+      server.close();
+    }
+  });

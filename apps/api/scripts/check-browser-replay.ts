@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { withProductionWeb } from "./browser/production.ts";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { createInterface } from "node:readline";
-import { chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { recordedHistory } from "./me/history.ts";
 
 const record = recordedHistory();
@@ -150,62 +149,24 @@ await once(api, "listening");
 try {
   const addr = api.address();
   assert(addr && typeof addr === "object");
-  const web = spawn(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "0"],
-    {
-      cwd: new URL("../../web/", import.meta.url),
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        NEXT_TELEMETRY_DISABLED: "1",
-        NOVERA_API_ORIGIN: "http://127.0.0.1:" + String(addr.port),
-        NOVERA_SETTLEMENT_ADDRESS: record.contract,
-      },
-      stdio: ["ignore", "pipe", "inherit"],
-    },
-  );
-  const exited = once(web, "exit");
-  const timeout = setTimeout(() => web.kill(), 30_000);
-  try {
-    const lines = createInterface({ input: web.stdout });
-    let origin: string | undefined;
-    for await (const line of lines) {
-      origin = /http:\/\/127\.0\.0\.1:\d+/.exec(line)?.[0] ?? origin;
-      if (origin && line.includes("Ready")) break;
-    }
-    clearTimeout(timeout);
-    assert(origin, "Build the web application before running the replay check.");
-    web.stdout.resume();
-    const executablePath = process.env.NOVERA_TEST_CHROME;
-    const browser = await chromium.launch(
-      executablePath ? { executablePath } : { channel: "chrome" },
+  await withProductionWeb(addr.port, record.contract, async (origin, browser) => {
+    const page = await browser.newPage({
+      viewport: { width: 360, height: 800 },
+      reducedMotion: "reduce",
+      serviceWorkers: "block",
+    });
+    page.setDefaultTimeout(12_000);
+    await checkScreen(page, origin);
+    process.stdout.write(
+      JSON.stringify({
+        browser: "mobile-emulation",
+        network: "fixture",
+        receipts: record.receipts.length,
+        revocation: true,
+        verificationFallback: true,
+      }) + "\n",
     );
-    try {
-      const page = await browser.newPage({
-        viewport: { width: 360, height: 800 },
-        reducedMotion: "reduce",
-        serviceWorkers: "block",
-      });
-      page.setDefaultTimeout(12_000);
-      await checkScreen(page, origin);
-      process.stdout.write(
-        JSON.stringify({
-          browser: "mobile-emulation",
-          network: "fixture",
-          receipts: record.receipts.length,
-          revocation: true,
-          verificationFallback: true,
-        }) + "\n",
-      );
-    } finally {
-      await browser.close();
-    }
-  } finally {
-    clearTimeout(timeout);
-    web.kill();
-    await exited;
-  }
+  });
 } finally {
   api.close();
 }

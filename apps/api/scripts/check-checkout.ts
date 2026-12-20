@@ -396,6 +396,23 @@ await withAnvil(chain.id, async (port) => {
     assert.deepEqual(await merchant(firstPath + "/ready", "mark-again", {}), prepared);
     const active = await order.get<Order>(firstPath);
     assert.equal(active.readyAt, prepared.readyAt);
+    type Dashboard = Awaited<ReturnType<Checkout["dashboard"]>>;
+    const sellerOverview = await merchant.get<Dashboard>("me/dashboard/seller");
+    assert(sellerOverview.campaigns.some((c) => c.campaignId === first.permit.campaignId));
+    assert(
+      sellerOverview.orders.some(
+        (o) => o.orderId === first.permit.orderId && o.readyAt === prepared.readyAt,
+      ),
+    );
+    for (const reader of [order, recommend, other]) {
+      const view = await reader.get<Dashboard>("me/dashboard/seller");
+      assert.deepEqual(view.campaigns, []);
+      assert.deepEqual(view.orders, []);
+    }
+    const referral = await recommend.get<Dashboard>("me/dashboard/referrer");
+    assert.deepEqual(referral.campaigns, []);
+    assert(referral.orders.some((o) => o.orderId === first.permit.orderId));
+    assert.equal((await recommend.get<Order>(firstPath)).pickupNote, null);
     assert.deepEqual(
       active.actions.map((a) => a.method),
       ["confirmPickup", "cancel"],
@@ -477,6 +494,10 @@ await withAnvil(chain.id, async (port) => {
     const shared = await order<{ publicId: string }>(firstPath + "/proof", "share-proof", {});
     assert.deepEqual(await order(firstPath + "/proof", "share-again", {}), shared);
     const permalink = base + "/proof/" + shared.publicId;
+    assert.equal((await order.get<{ publicId: string }>(firstPath)).publicId, shared.publicId);
+    for (const reader of [merchant, recommend]) {
+      assert(!Object.hasOwn(await reader.get<Order>(firstPath), "publicId"));
+    }
     const publicRead = async () => {
       const response = await fetch(permalink);
       assert.equal(response.status, 200);
@@ -542,6 +563,7 @@ await withAnvil(chain.id, async (port) => {
     );
     await recommend(firstPath + "/proof/revoke", "unauthorized", {}, 403);
     await order(firstPath + "/proof/revoke", "remove-proof", {});
+    assert.equal((await order.get<{ publicId: string | null }>(firstPath)).publicId, null);
     assert.equal((await fetch(permalink)).status, 404);
     await order(firstPath + "/proof", "share-proof", {});
     assert.equal((await fetch(permalink)).status, 404);

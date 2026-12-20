@@ -1,6 +1,8 @@
 import { CheckoutIssue, StaleLedger, rejected } from "./wallet";
 
 const messages: Record<string, string> = {
+  LINK_UNKNOWN:
+    "This link is no longer available. Refresh your links or ask the shop for a new invitation.",
   INTENT_UNKNOWN: "This attempt is unavailable for the connected wallet.",
   TRANSACTION_MISMATCH:
     "This transaction doesn’t match the request. Check your wallet history before sending funds.",

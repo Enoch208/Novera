@@ -6,7 +6,7 @@ import { loadLinks } from "@/lib/settlement/dashboard";
 import type { Deployment } from "@/lib/settlement/offer";
 import type { Session } from "@/lib/settlement/wallet";
 import { Resource } from "./resource";
-import { ShareLink } from "./outcome";
+import { SavedRecommendation, Invitation } from "./saved-recommendation";
 
 type Props = { app: Deployment; session: Session };
 type Page = Awaited<ReturnType<typeof loadLinks>>;
@@ -37,22 +37,12 @@ function Links({ app, session, initial }: Props & { initial: Page }) {
   return (
     <div className="divide-line divide-y">
       {page.items.length === 0 && (
-        <p className="text-body text-sm">Open an invitation from a shop to get your first link.</p>
+        <p className="text-body text-sm pb-3">
+          Use a shop invitation to create your first buyer link.
+        </p>
       )}
       {page.items.slice(0, visible).map((item) => (
-        <details key={item.campaignId} className="group py-3">
-          <summary className="cursor-pointer font-medium [overflow-wrap:anywhere]">
-            <span
-              className="inline-block max-w-[calc(100%-1.5rem)] truncate align-bottom group-open:whitespace-normal"
-              title={item.item}
-            >
-              {item.item}
-            </span>
-          </summary>
-          <div className="mt-3 max-w-xl">
-            <ShareLink url={app.origin + "/r/" + item.code} />
-          </div>
-        </details>
+        <SavedRecommendation key={item.campaignId} item={item} app={app} session={session} />
       ))}
       {error && <p role="alert">Couldn’t load more links. Try again.</p>}
       {(page.next || visible < page.items.length) && (
@@ -67,6 +57,7 @@ function Links({ app, session, initial }: Props & { initial: Page }) {
           More links
         </Button>
       )}
+      <Invitation app={app} />
     </div>
   );
 }

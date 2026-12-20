@@ -5,18 +5,32 @@ import { CopyField } from "@/components/ui/copy-field";
 import { money, when } from "@/lib/settlement/offer";
 import type { Success } from "@/lib/settlement/status";
 
-export function ShareLink({ url, merchant = false }: { url: string; merchant?: boolean }) {
+export function ShareLink({
+  url,
+  merchant = false,
+  compact = false,
+}: {
+  url: string;
+  merchant?: boolean;
+  compact?: boolean;
+}) {
   const text = merchant
     ? "Create your own recommendation link for this offer."
     : "See the price and pickup details for this offer.";
   return (
     <div className="space-y-3">
-      <h3 className="font-medium">{merchant ? "Invite a referrer" : "Your recommendation link"}</h3>
-      <p className="text-body text-sm">
-        {merchant
-          ? "Send this invitation to the person recommending your offer. They’ll get their own buyer link after signing in."
-          : "Share this link with your buyer. They can review the reward before connecting a wallet."}
-      </p>
+      {!compact && (
+        <>
+          <h3 className="font-medium">
+            {merchant ? "Invite a referrer" : "Your recommendation link"}
+          </h3>
+          <p className="text-body text-sm">
+            {merchant
+              ? "Send this invitation to the person recommending your offer. They’ll get their own buyer link after signing in."
+              : "Share this link with your buyer. They can review the reward before connecting a wallet."}
+          </p>
+        </>
+      )}
       <CopyField
         value={url}
         label={merchant ? "Copy invitation" : "Copy buyer link"}

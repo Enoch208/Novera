@@ -113,6 +113,7 @@ export type CampaignTab = (typeof campaignTabs)[number];
 const segment = (value: string | number) => encodeURIComponent(String(value));
 
 export const routeTo = {
+  invitation: (id: string) => "/offers/" + segment(id),
   order: (id: string) => "/orders/" + segment(id),
   manageOffer: (id: string) => "/merchant/offers/" + segment(id),
   replayReceipt: (offer: "a" | "b") => "/judge/receipts/" + offer,

@@ -1,9 +1,9 @@
-import { referralCode } from "@novera/protocol";
+import { referralCode, referralPayee } from "@novera/protocol";
 import { z } from "zod";
 import type { Hex } from "viem";
-import { amount, deployment, hash, walletAddress, type Deployment } from "./offer";
+import { amount, deployment, fundingReceipt, hash, walletAddress, type Deployment } from "./offer";
 import { requireMatch } from "./payment";
-import { assertWallet, browserWallet, request, type Session } from "./wallet";
+import { assertWallet, browserWallet, CheckoutIssue, request, type Session } from "./wallet";
 
 const role = z.enum(["seller", "buyer", "referrer"]);
 export type Role = z.infer<typeof role>;
@@ -113,4 +113,39 @@ export async function loadLinks(app: Deployment, session: Session, before?: Hex)
   requireMatch(page.contract === app.contract && page.mode === app.mode);
   await assertWallet(browserWallet(), session.address);
   return page;
+}
+
+export type SavedLink = z.infer<typeof links>["items"][number];
+const linkDetails = deployment.extend({
+  campaignId: hash,
+  item: z.string(),
+  seller: walletAddress,
+  price: amount,
+  reward: amount,
+  holdSeconds: z.int().positive(),
+  endsAt: amount,
+  remainingSlots: amount,
+  block: amount,
+  reason: z.enum(["CAMPAIGN_ENDED", "BUDGET_EXHAUSTED"]).nullable(),
+  fundingReceipt,
+  payeeCommitment: hash,
+});
+export async function loadLinkDetails(app: Deployment, session: Session, item: SavedLink) {
+  const wallet = browserWallet();
+  await assertWallet(wallet, session.address);
+  const data = linkDetails.parse(
+    await request("me/links/" + item.campaignId, { csrf: session.csrfToken }),
+  );
+  requireMatch(
+    data.contract === app.contract &&
+      data.mode === app.mode &&
+      data.campaignId === item.campaignId &&
+      data.item === item.item &&
+      data.seller !== session.address &&
+      (data.reason !== null || BigInt(data.remainingSlots) > 0n),
+  );
+  if (data.payeeCommitment !== referralPayee(item.code, session.address))
+    throw new CheckoutIssue("ENROLLMENT_CHANGED");
+  await assertWallet(wallet, session.address);
+  return data;
 }

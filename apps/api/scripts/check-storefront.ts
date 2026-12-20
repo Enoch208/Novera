@@ -311,6 +311,34 @@ for (const [mode, scenario, width] of [
           assert.equal(qr.status(), 200);
           assert.equal(qr.headers()["content-type"], "image/png");
           assert.equal((await qr.body()).subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+          const returning = await participant(source);
+          await returning.page.goto(origin + "/earn/rewards");
+          await returning.click("Connect wallet");
+          const saved = returning.page
+            .locator("main summary")
+            .filter({ hasText: "Jollof & grilled chicken" });
+          await saved.click();
+          await returning.wait("2 umec reward · 5 slots left");
+          assert.equal(await returning.copy("Copy buyer link"), url);
+          const whatsapp = await returning.page
+            .getByRole("link", { name: "Share on WhatsApp" })
+            .getAttribute("href");
+          assert(whatsapp && new URL(whatsapp).searchParams.get("text")?.endsWith(" " + url));
+          assert.equal(
+            await returning.page.getByRole("link", { name: "Download QR" }).getAttribute("href"),
+            url + "/qr.png",
+          );
+          await returning.page.getByText("Open a shop invitation", { exact: true }).click();
+          const invitation = returning.page.getByLabel("Invitation link", { exact: true });
+          await invitation.fill(url);
+          await returning.click("Review offer");
+          await returning.wait("Buyer links won’t work here");
+          assert.equal(returning.page.url(), origin + "/earn/rewards");
+          await invitation.fill(invite);
+          await returning.click("Review offer");
+          await returning.wait("Recommend an offer");
+          assert.equal(returning.page.url(), invite);
+          assert.equal(returning.count(), 0);
           await customer.page.goto(url);
           await customer.wait("Review your order");
           await checkPreview(customer, false);
@@ -532,6 +560,19 @@ for (const [mode, scenario, width] of [
           assert(!visitor.connected());
           await referrer.page.getByRole("link", { name: "My rewards", exact: true }).click();
           await referrer.wait("Referred orders");
+          await referrer.page
+            .locator("main summary")
+            .filter({ hasText: "Jollof & grilled chicken" })
+            .click();
+          await referrer.wait("This offer has ended.");
+          assert.equal(
+            await referrer.page.getByRole("button", { name: "Copy buyer link" }).count(),
+            0,
+          );
+          assert.equal(
+            await referrer.page.getByRole("link", { name: "Share on WhatsApp" }).count(),
+            0,
+          );
           await referrer.page.locator("main a[href^='/orders/']").first().click();
           await referrer.wait("Payment details");
           await referrer.page

@@ -1,6 +1,6 @@
-import { createPublicClient, custom, toHex } from "viem";
+import { createPublicClient, custom, toHex, zeroHash, type Hex } from "viem";
 import { it, expect } from "vitest";
-import { simulate, type Call } from "../src/checkout/preflight.ts";
+import { checkRetry, simulate, type Call } from "../src/checkout/preflight.ts";
 
 const snapshot = { blockNumber: 10n, blockHash: toHex(1n, { size: 32 }), timestamp: 100n };
 const call: Call = {
@@ -61,6 +61,37 @@ it("refuses an expired permit before making any wallet calls", async () => {
   const { rpc, methods } = client();
   await expect(simulate(rpc, call, snapshot, 100n)).rejects.toThrow("PERMIT_EXPIRED");
   expect(methods).toEqual([]);
+});
+it("only directs funding retries to a receipt on a canonical block, even after permit expiry", async () => {
+  const id = toHex(42n, { size: 32 });
+  let terms: Hex = zeroHash;
+  let hash = snapshot.blockHash;
+  const rpc = createPublicClient({
+    cacheTime: 0,
+    transport: custom(
+      {
+        request({ method, params }: { method: string; params: unknown[] }) {
+          if (method === "eth_call") {
+            expect(params[0]).toMatchObject({ to: call.to });
+            expect(params[1]).toBe("0xa");
+            return Promise.resolve(terms);
+          }
+          if (method === "eth_getBlockByNumber") {
+            expect(params[0]).toBe("0xa");
+            return Promise.resolve({ hash, number: "0xa", transactions: [] });
+          }
+          return Promise.reject(Error("Unexpected RPC method"));
+        },
+      },
+      { retryCount: 0 },
+    ),
+  });
+  const retry = () => checkRetry(rpc, call.to, "fund", id, snapshot, snapshot.timestamp);
+  await expect(retry()).rejects.toThrow("PERMIT_EXPIRED");
+  terms = toHex(7n, { size: 32 });
+  await expect(retry()).rejects.toThrow("CHECK_FUNDING_STATUS");
+  hash = toHex(2n, { size: 32 });
+  await expect(retry()).rejects.toThrow("CHAIN_UNAVAILABLE");
 });
 it("rejects an insufficient fee reserve and a changed block", async () => {
   await expect(simulate(client(209999999999n).rpc, call, snapshot)).rejects.toThrow(

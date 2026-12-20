@@ -57,6 +57,8 @@ jobs:
       - run: pnpm check:market
       - run: pnpm check:checkout
       - run: pnpm check:identity-checkout
+      - run: pnpm check:browser-session
+      - run: pnpm check:browser-checkout
       - run: pnpm check:me-abi
       - run: pnpm check:me-funding
       - run: pnpm check:settlement

@@ -2,15 +2,42 @@ import {
   BaseError,
   ExecutionRevertedError,
   InsufficientFundsError,
+  zeroHash,
   type Address,
   type Hex,
   type PublicClient,
 } from "viem";
-import { hubFeeReserve, metaEarthTestnetId } from "@novera/protocol";
+import { checkoutAbi, hubFeeReserve, metaEarthTestnetId } from "@novera/protocol";
 import type { Snapshot } from "./chain.ts";
 import { CheckoutError } from "./store.ts";
 
 export type Call = { chainId: number; from: Address; to: Address; data: Hex; value: string };
+
+// The wallet can broadcast successfully and close before returning its hash.
+// Direct the caller to the receipt reader, which separately verifies finality.
+export async function checkRetry(
+  client: PublicClient,
+  address: Address,
+  operation: "fund" | "pay",
+  id: Hex,
+  { blockNumber, blockHash, timestamp }: Snapshot,
+  deadline: bigint,
+) {
+  if (!blockHash) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+  const at = { address, abi: checkoutAbi, blockNumber, args: [id] } as const;
+  const observed =
+    operation === "fund"
+      ? (await client.readContract({ ...at, functionName: "termsHashOf" })) !== zeroHash
+      : (await client.readContract({ ...at, functionName: "order" }))[0].status !== 0;
+  if ((await client.getBlock({ blockNumber })).hash !== blockHash)
+    throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+  if (observed)
+    throw new CheckoutError(
+      409,
+      operation === "fund" ? "CHECK_FUNDING_STATUS" : "CHECK_ORDER_STATUS",
+    );
+  if (timestamp >= deadline) throw new CheckoutError(409, "PERMIT_EXPIRED");
+}
 
 // Simulate only a server-built call. Use the exact signer and native value the
 // wallet will receive. The estimate is advisory and cannot reserve capacity.

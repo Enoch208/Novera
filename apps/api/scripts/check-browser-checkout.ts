@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { mock } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   eligibilityMode,
   evmUnitsPerUmec,
@@ -49,9 +51,21 @@ const { abi, bytecode } = JSON.parse(await readFile(artifact, "utf8")) as {
 };
 
 await withAnvil(chain.id, async (port) => {
-  const transport = http("http://127.0.0.1:" + String(port), { retryCount: 0 });
+  const url = "http://127.0.0.1:" + String(port);
+  let slow = false;
+  const transport = http(url, {
+    retryCount: 0,
+    timeout: 1000,
+    fetchFn: async (input, init) => {
+      if (slow) {
+        assert(init?.signal);
+        await delay(5000, undefined, { signal: init.signal });
+      }
+      return fetch(input, init);
+    },
+  });
   const rpc = createTestClient({
-    transport,
+    transport: http(url, { retryCount: 0 }),
     chain,
     mode: "anvil",
     cacheTime: 0,
@@ -87,7 +101,9 @@ await withAnvil(chain.id, async (port) => {
     codeHash: keccak256(code),
   };
   let failure: { wallet: string; status: Exclude<Eligibility, "linked"> } | undefined;
+  let lookups = 0;
   const identity: IdentityPolicy = identityPolicy(address, generatePrivateKey(), (wallet) => {
+    lookups++;
     if (failure?.wallet === wallet) return Promise.resolve({ status: failure.status });
     const did = identities.get(wallet);
     return Promise.resolve(did ? { status: "linked", did } : { status: "missing" });
@@ -154,7 +170,11 @@ await withAnvil(chain.id, async (port) => {
               approved = undefined;
             }
           };
-          const perform = async (operation: Operation, id: Hex) => {
+          const perform = async (
+            operation: Operation,
+            id: Hex,
+            beforeTracking?: (hash: Hex) => Promise<void>,
+          ) => {
             const { transaction } = await preflight(operation, id);
             const reply = await submit(transaction, true);
             assert("hash" in reply);
@@ -163,6 +183,7 @@ await withAnvil(chain.id, async (port) => {
               timeout: 10000,
             });
             assert.equal(receipt.status, "success");
+            await beforeTracking?.(reply.hash);
             const { trackingId } = await session.request<{ trackingId: Hex }>("/api/transactions", {
               key: "track-" + reply.hash,
               body: { operation, id, hash: reply.hash },
@@ -201,7 +222,24 @@ await withAnvil(chain.id, async (port) => {
         });
         const campaign = prepared.terms.campaignId;
         assert.equal(prepared.transaction.value, String(2n * evmUnitsPerUmec));
-        await shop.perform("fund", campaign);
+        const fundingPath = "/api/campaigns/" + campaign;
+        await shop.perform("fund", campaign, async () => {
+          await shop.refresh();
+          const prior = lookups;
+          assert.deepEqual(
+            await shop.request("/api/transactions/preflight/fund/" + campaign, {
+              consent: "checkout",
+              status: 409,
+            }),
+            { error: "CHECK_FUNDING_STATUS" },
+          );
+          assert.equal(lookups, prior);
+          assert.deepEqual(await shop.request(fundingPath, { status: 409 }), {
+            error: "AWAITING_FUNDING",
+          });
+        });
+        const funded = await shop.request<Awaited<ReturnType<Checkout["funding"]>>>(fundingPath);
+        assert.equal(funded.fundingReceipt?.confirmations, "2");
         const link = await source.request<{ code: string; url: string }>(
           "/api/campaigns/" + campaign + "/links",
           { consent: "checkout", body: {}, key: "share-offer" },
@@ -250,7 +288,33 @@ await withAnvil(chain.id, async (port) => {
         assert.equal((await customer.request<Order>(orderPath)).status, "awaitingPayment");
         assert.equal(await rpc.getBalance({ address: buyer.address }), before);
         assert.deepEqual(await customer.request("/api/orders/quote", quoteOptions), quote);
-        await customer.perform("pay", orderId);
+        await customer.perform("pay", orderId, async (hash) => {
+          // Reload before the app receives the wallet hash. The first RPC read times out.
+          await customer.refresh();
+          const prior = lookups;
+          const retryPath = "/api/transactions/preflight/pay/" + orderId;
+          slow = true;
+          try {
+            assert.deepEqual(
+              await customer.request(retryPath, { consent: "checkout", status: 503 }),
+              { error: "CHECKOUT_UNAVAILABLE" },
+            );
+            assert.deepEqual(await customer.request("/api/me/attempts"), attempts);
+          } finally {
+            slow = false;
+          }
+          failure = { wallet: buyer.address, status: "unavailable" };
+          assert.deepEqual(
+            await customer.request(retryPath, { consent: "checkout", status: 409 }),
+            { error: "CHECK_ORDER_STATUS" },
+          );
+          const observed = await customer.request<Order>(orderPath);
+          assert("payment" in observed);
+          assert.equal(observed.payment.transaction, hash);
+          assert.equal(observed.confirmationState, "confirming");
+          assert.equal(lookups, prior);
+          failure = undefined;
+        });
         await customer.refresh();
         assert.equal((await customer.request<Order>(orderPath)).status, "paid");
         await customer.request("/api/transactions/preflight/pay/" + orderId, {
@@ -280,6 +344,26 @@ await withAnvil(chain.id, async (port) => {
         assert.equal(receipt.credits.filter((c) => c.withdrawn).length, 2);
         for (const value of [link.code, orderId, ...identities.values(), ...identities.keys()])
           assert(!JSON.stringify(receipt).includes(value));
+        const endsAt = BigInt(prepared.terms.endsAt);
+        mock.timers.enable({ apis: ["Date"], now: Number(endsAt) * 1000 });
+        try {
+          await rpc.setNextBlockTimestamp({ timestamp: endsAt });
+          await rpc.mine({ blocks: 1 });
+          const expired = await customer.request<typeof publicOffer>(path);
+          assert.equal(expired.available, false);
+          assert.equal(expired.reason, "CAMPAIGN_ENDED");
+          await customer.signIn();
+          assert.deepEqual(
+            await customer.request("/api/orders/quote", {
+              ...quoteOptions,
+              key: "expired-offer",
+              status: 409,
+            }),
+            { error: "CAMPAIGN_ENDED" },
+          );
+        } finally {
+          mock.timers.reset();
+        }
         process.stdout.write(
           JSON.stringify({
             browser: "mobile-emulation",
@@ -287,6 +371,9 @@ await withAnvil(chain.id, async (port) => {
             wallet: "ephemeral fixture",
             identity: "fixture",
             rejectionRecovered: true,
+            recoveredBeforeTracking: true,
+            rpcTimeoutRecovered: true,
+            expiredLinkBlocked: true,
             paidOnce: true,
             outcome: receipt.status,
             withdrawals: receipt.credits.length,

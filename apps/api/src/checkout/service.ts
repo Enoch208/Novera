@@ -36,10 +36,10 @@ import {
   type Hex,
 } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
-import { simulate } from "./preflight.ts";
+import { checkRetry, simulate } from "./preflight.ts";
 import { reconcileTransaction } from "./receipts.ts";
 import { action, campaignActions, orderView } from "./orders.ts";
-import type { ReadSnapshot } from "./chain.ts";
+import type { ReadSnapshot, Snapshot } from "./chain.ts";
 import { CheckoutError, openCheckoutStore, type Offer } from "./store.ts";
 
 const id = () => toHex(randomBytes(32));
@@ -95,11 +95,11 @@ export function createCheckout({
     );
   const merchant = (offer: Offer) =>
     identity ? store.merchantScope(offer.campaignId) : walletMerchantScope(offer.owner);
-  async function allowIdentity() {
+  async function allowIdentity(snapshot?: Snapshot) {
     if (!identity) return;
     // Check the deployment before a third-party lookup, then refresh chain time
     // after it completes so a slow provider cannot extend a permit.
-    await read();
+    if (!snapshot) await read();
     store.verifyKey(identity.pin());
   }
   const transaction = (from: Address, value: bigint, data: Hex) => ({
@@ -433,8 +433,10 @@ export function createCheckout({
       const { data, deadline } = store.prepared(id);
       if (keccak256(data) !== intent.dataHash) throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
       const offer = store.campaign(intent.campaignId);
+      const snapshot = await read();
+      await checkRetry(client, address, operation, id, snapshot, deadline);
       if (identity) {
-        await allowIdentity();
+        await allowIdentity(snapshot);
         const scope = merchant(offer);
         if (operation === "fund") {
           if ((await identity.merchantScope(wallet)) !== scope)
@@ -456,7 +458,7 @@ export function createCheckout({
       const result = await simulate(
         client,
         { chainId, from: wallet, to: address, value: intent.value, data },
-        await read(),
+        identity ? await read() : snapshot,
         deadline,
       );
       store.prepared(id);

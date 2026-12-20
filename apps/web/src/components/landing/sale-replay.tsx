@@ -22,7 +22,7 @@ export function SaleReplay({ replay }: { replay: Replay }) {
     const timer = setTimeout(() => {
       select(step + 1);
       if (step + 1 === last) setMode("manual");
-    }, 6500);
+    }, 4250);
     return () => {
       clearTimeout(timer);
     };

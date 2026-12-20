@@ -89,6 +89,19 @@ async function checkScreen(page: Page, origin: string) {
   await page.goto(origin + "/judge");
   await wait("Step 1 of 6");
   await fits();
+  await page.getByRole("tab", { name: "Two wallets" }).click();
+  for (const [name, outputs] of [
+    ["Try wallet B", ["B accepted", "B rejected"]],
+    ["Refund A", ["Released"]],
+    ["Settle B", ["B settled"]],
+    ["Try A again", ["A eligible", "A blocked"]],
+  ] as const) {
+    await click(name);
+    for (const text of outputs) await wait(text);
+    await fits();
+  }
+  await click("Start over");
+  await page.getByRole("tab", { name: "Hub sale" }).click();
   assert.equal(checks, 0);
   assert.equal(await page.locator('li[id^="tx-"]').count(), record.transactions.length);
   await click("Check live on ME");

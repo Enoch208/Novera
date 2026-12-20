@@ -17,7 +17,7 @@ import { walletAddress, short } from "@/lib/settlement/offer";
 import {
   assertWallet,
   browserWallet,
-  checkChallenge,
+  checkComparison,
   request,
   CheckoutIssue,
   switchNetwork,
@@ -89,7 +89,7 @@ export function IdentityCheck() {
       await assertWallet(provider, address);
       const pair = first?.pair ?? crypto.randomUUID();
       const wallet = { address, chainId: app.chainId };
-      const { nonce, message, expires } = checkChallenge(
+      const { nonce, message, expires } = checkComparison(
         await request("identity/challenge", { consent: "lookup", body: { wallet, pair } }),
         app,
         address,

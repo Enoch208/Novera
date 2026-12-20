@@ -97,23 +97,25 @@ const challenge = z.object({
   expiresAt: z.iso.datetime(),
 });
 export type Session = z.infer<typeof authSession>;
-export function checkChallenge(
+export function checkComparison(
   input: unknown,
   app: Deployment,
   address: Address,
-  statement = signInStatement,
+  statement: string,
 ) {
   const { message, nonce, expiresAt } = challenge.parse(input);
-  if (statement !== signInStatement) {
-    const expires = Date.parse(expiresAt);
-    if (
-      expires <= Date.now() ||
-      expires > Date.now() + 330000 ||
-      message !== comparisonMessage(statement, app.origin, address, app.chainId, nonce, expiresAt)
-    )
-      throw new CheckoutIssue("INVALID_CHALLENGE");
-    return { message, nonce, expires };
-  }
+
+  const expires = Date.parse(expiresAt);
+  if (
+    expires <= Date.now() ||
+    expires > Date.now() + 330000 ||
+    message !== comparisonMessage(statement, app.origin, address, app.chainId, nonce, expiresAt)
+  )
+    throw new CheckoutIssue("INVALID_CHALLENGE");
+  return { message, nonce, expires };
+}
+export function checkChallenge(input: unknown, app: Deployment, address: Address) {
+  const { message, nonce, expiresAt } = challenge.parse(input);
   const { issuedAt } = parseSiweMessage(message);
   const expirationTime = new Date(expiresAt);
   if (
@@ -129,13 +131,13 @@ export function checkChallenge(
         uri: app.origin,
         version: "1",
         nonce,
-        statement,
+        statement: signInStatement,
         issuedAt,
         expirationTime,
       })
   )
     throw new CheckoutIssue("INVALID_CHALLENGE");
-  return { message, nonce, expires: expirationTime.getTime() };
+  return { message, nonce };
 }
 export async function signIn(
   app: Deployment,

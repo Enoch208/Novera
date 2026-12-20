@@ -1,9 +1,9 @@
 import { ProductPage, PageLink } from "@/components/product/page";
 import { Card } from "@/components/ui/card";
-import { SaleReplay } from "@/components/landing/sale-replay";
+import { JudgeReplay } from "@/components/landing/judge-replay";
 import { Transactions } from "@/components/settlement/transactions";
 import { record, replay } from "@/lib/settlement/record";
-import { routes, routeTo } from "@/lib/routes";
+import { routeTo } from "@/lib/routes";
 
 export const metadata = { title: "Watch a sale · Novera" };
 
@@ -18,9 +18,8 @@ export default function Judge() {
     <ProductPage
       title="Would you pay for this buyer twice?"
       description={"Campus Kitchen · Recorded " + date + " · ME Hub testnet · No real funds"}
-      actions={<PageLink href={routes.offer}>Create an offer</PageLink>}
     >
-      <SaleReplay replay={replay} />
+      <JudgeReplay replay={replay} />
       <section id="receipts" className="scroll-mt-24 space-y-4">
         <h2 className="font-display text-2xl font-medium">Check the receipts</h2>
         <div className="grid gap-4 md:grid-cols-2">

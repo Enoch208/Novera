@@ -1,0 +1,26 @@
+{
+  "chain": "local-anvil",
+  "identity": "controlled fixture",
+  "signers": 2,
+  "offers": 2,
+  "results": [
+    {
+      "mode": "wallet",
+      "sameTag": false,
+      "first": 1,
+      "secondPayment": "success",
+      "afterRefund": 0,
+      "secondFinal": 3,
+      "firstAfterSettlement": 0
+    },
+    {
+      "mode": "meId",
+      "sameTag": true,
+      "first": 1,
+      "secondPayment": "reverted",
+      "afterRefund": 0,
+      "secondFinal": 3,
+      "firstAfterSettlement": 3
+    }
+  ]
+}

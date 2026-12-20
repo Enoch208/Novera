@@ -28,7 +28,8 @@ try {
       value: { request: (globalThis as unknown as { compareProvider: unknown }).compareProvider },
     }),
   );
-  await p.goto("http://localhost:3040/earn/identity");
+  const origin = process.env.WEB_ORIGIN ?? "http://localhost:3040";
+  await p.goto(origin + "/earn/identity");
   await p.getByRole("checkbox").click();
   await p.getByText("Sign with wallet A", { exact: true }).click();
   const second = p.getByText("Sign with B and compare", { exact: true });

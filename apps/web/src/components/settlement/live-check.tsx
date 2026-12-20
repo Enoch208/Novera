@@ -2,15 +2,21 @@
 import { formatUnits } from "viem";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import type { checkPublic } from "@/lib/settlement/check-public";
 import type { Verification } from "@/lib/settlement/reader";
 
 export function LiveCheck() {
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<Verification>();
+  const [result, setResult] = useState<Verification | Awaited<ReturnType<typeof checkPublic>>>();
   async function check() {
     setChecking(true);
     setResult(undefined);
     try {
+      if (process.env.NEXT_PUBLIC_EVIDENCE_ONLY === "1") {
+        const { checkPublic } = await import("@/lib/settlement/check-public");
+        setResult(await checkPublic());
+        return;
+      }
       const response = await fetch("/judge/verify", {
         cache: "no-store",
         signal: AbortSignal.timeout(60000),
@@ -44,10 +50,14 @@ export function LiveCheck() {
           : result &&
             ("observed" in result ? (
               <>
-                <span className={result.status === "verified" ? "text-lime-ink" : "text-amber-ink"}>
+                <span
+                  className={result.status !== "reconstructed" ? "text-lime-ink" : "text-amber-ink"}
+                >
                   {result.status === "verified"
                     ? "14 transactions verified"
-                    : "14 transactions matched by logs only"}
+                    : result.status === "receipts"
+                      ? "14 Hub receipts matched · Inclusion check"
+                      : "14 transactions matched by logs only"}
                 </span>
                 <p>
                   Current balance · {formatUnits(BigInt(result.observed.currentBalanceEvm), 10)}{" "}

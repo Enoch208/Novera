@@ -5,6 +5,7 @@ import { uniqueLogs } from "../../src/ledger/project.ts";
 import {
   TransactionNotFoundError,
   encodeFunctionData,
+  getAddress,
   parseEventLogs,
   type Address,
   type Hex,
@@ -30,7 +31,7 @@ type Settings = {
 };
 export async function finalizeDue(settings: Settings, ids: Hex[]) {
   const { client, account, contract, path, maxGasPrice, checkpoint } = settings;
-  const scope = account.address + ":" + contract;
+  const scope = getAddress(account.address) + ":" + getAddress(contract);
   const db = new DatabaseSync(path);
   const state = journal(path, account, contract);
   try {

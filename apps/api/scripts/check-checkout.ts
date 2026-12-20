@@ -2,6 +2,7 @@ import QRCode from "qrcode";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { keeperDeployment, runKeeper } from "./me/finalization.ts";
 import { finalizeDue } from "./me/jobs.ts";
 import { connect } from "./me/network.ts";
 import assert from "node:assert/strict";
@@ -681,10 +682,45 @@ await withAnvil(chain.id, async (port) => {
     assert.equal((await finalizeDue(options, due)).skipped, 1);
     await client.increaseTime({ seconds: 5 });
     await client.mine({ blocks: 1 });
+    const target = keeperDeployment({
+      NOVERA_SETTLEMENT_ADDRESS: address,
+      NOVERA_PERMIT_SIGNER_ADDRESS: pin.signer,
+      NOVERA_DEPLOYMENT_TX: pin.deployment,
+      NOVERA_DEPLOYMENT_BLOCK: pin.deploymentBlock,
+      NOVERA_RUNTIME_CODE_HASH: pin.codeHash,
+    });
+    const job = {
+      target,
+      transport,
+      checkpoint: (await client.getBlock({ blockNumber: 1n })).hash,
+      ledgerPath: join(dir, "snapshot.sqlite"),
+      journalPath: options.path,
+      maxGasPrice: options.maxGasPrice,
+    };
+    // The latest block has reached maturity. The confirmed block has not.
+    assert.equal((await runKeeper(job)).mature, 0);
+    await client.mine({ blocks: 1 });
+    const dry = await runKeeper(job);
+    assert.equal(dry.mature, 1);
+    assert.equal(dry.broadcastEnabled, false);
+    assert.equal(dry.contract, getAddress(address));
+    for (const participant of [signer, owner, buyer, alternative]) {
+      await assert.rejects(
+        runKeeper({ ...job, account: participant }),
+        /SEPARATE_KEEPER_KEY_REQUIRED/,
+      );
+    }
+    await assert.rejects(
+      runKeeper({ ...job, account: keeper, target: { ...target, expectedMode: 1 } }),
+      /LEDGER_MISMATCH/,
+    );
+    assert.equal(await client.getTransactionCount({ address: keeper.address }), 0);
     const mature = await client.snapshot();
     const beforeKeeper = await client.snapshot();
     try {
-      assert.equal((await finalizeDue(options, [...due, ...due])).sent, 1);
+      const finalized = await runKeeper({ ...job, account: keeper });
+      assert("sent" in finalized && finalized.sent === 1);
+      assert.equal((await finalizeDue(options, [...due, ...due])).skipped, 1);
       assert.equal((await finalizeDue(options, due)).skipped, 1);
       assert.equal((await order.get<Order>(secondPath)).status, "finalized");
       assert.equal(await client.getTransactionCount({ address: keeper.address }), 1);

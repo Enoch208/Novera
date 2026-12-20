@@ -5,7 +5,7 @@ import { abiHash, recordedProof } from "../../scripts/me/proof.ts";
 import { invariant } from "./project.ts";
 import { reconcile, type Pin } from "./sync.ts";
 
-function recordedDeployment(): Pin {
+export function recordedDeployment(): Pin {
   const evidence = recordedProof();
   const [deploy] = evidence.transactions;
   invariant(
@@ -73,7 +73,7 @@ export function deploymentLedger(pin: Pin, transport: Transport, expectedMode: 0
     );
 }
 
-// The independent evidence and keeper commands always target the recorded run.
+// The independent evidence commands always target the recorded run.
 export function hubLedger(mode: "sync" | "rebuild" | "compare" = "sync") {
   return deploymentLedger(recordedDeployment(), hubTransport(), 0)(mode);
 }

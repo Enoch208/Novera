@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.30;
 
-/// @notice Internal accounting for fixed rewards. The settlement contract authenticates
-/// callers and supplies verified merchant scopes, buyer tags and payment amounts.
+/// @notice Internal accounting for fixed rewards. The caller must authenticate the parties
+/// and supply verified merchant scopes, buyer tags and payment amounts.
 library RewardLedger {
     error MissingIdentifier();
     error CampaignAlreadyFunded();
@@ -11,7 +11,16 @@ library RewardLedger {
     error IncorrectPayment();
     error OrderAlreadyUsed();
     error RewardPending();
+    error RewardAlreadyEarned();
+    error NoMatchingReservation();
     error BudgetExhausted();
+
+    enum Status {
+        Unused,
+        Pending,
+        Released,
+        Finalized
+    }
 
     struct Campaign {
         bytes32 merchantScope;
@@ -19,11 +28,13 @@ library RewardLedger {
         uint256 reward;
         uint256 available;
         uint256 reserved;
+        uint256 finalized;
     }
 
     struct Reservation {
         bytes32 campaignId;
         bytes32 buyerTag;
+        Status status;
     }
 
     struct State {
@@ -51,7 +62,8 @@ library RewardLedger {
             price: price,
             reward: reward,
             available: funding,
-            reserved: 0
+            reserved: 0,
+            finalized: 0
         });
     }
 
@@ -67,13 +79,49 @@ library RewardLedger {
         bytes32 scope = campaign.merchantScope;
         if (scope == 0) revert UnknownCampaign();
         if (payment != campaign.price) revert IncorrectPayment();
-        if (self.orders[orderId].campaignId != 0) revert OrderAlreadyUsed();
-        if (self.locks[scope][buyerTag] != 0) revert RewardPending();
+        if (self.orders[orderId].status != Status.Unused) revert OrderAlreadyUsed();
+        bytes32 previous = self.locks[scope][buyerTag];
+        if (previous != 0) {
+            if (self.orders[previous].status == Status.Finalized) revert RewardAlreadyEarned();
+            revert RewardPending();
+        }
         if (campaign.available < campaign.reward) revert BudgetExhausted();
 
-        self.orders[orderId] = Reservation({campaignId: campaignId, buyerTag: buyerTag});
+        self.orders[orderId] =
+            Reservation({campaignId: campaignId, buyerTag: buyerTag, status: Status.Pending});
         self.locks[scope][buyerTag] = orderId;
         campaign.available -= campaign.reward;
         campaign.reserved += campaign.reward;
+    }
+
+    /// @dev Restore the original campaign's budget on cancellation, expiry or refund.
+    function release(State storage self, bytes32 orderId) internal {
+        (Reservation storage order, Campaign storage campaign) = _pending(self, orderId);
+        order.status = Status.Released;
+        delete self.locks[campaign.merchantScope][order.buyerTag];
+        campaign.reserved -= campaign.reward;
+        campaign.available += campaign.reward;
+    }
+
+    /// @dev Retain the lock permanently. Settlement credits the returned amount separately.
+    function finalize(State storage self, bytes32 orderId) internal returns (uint256) {
+        (Reservation storage order, Campaign storage campaign) = _pending(self, orderId);
+        order.status = Status.Finalized;
+        campaign.reserved -= campaign.reward;
+        campaign.finalized += campaign.reward;
+        return campaign.reward;
+    }
+
+    function _pending(State storage self, bytes32 orderId)
+        private
+        view
+        returns (Reservation storage order, Campaign storage campaign)
+    {
+        order = self.orders[orderId];
+        if (order.status != Status.Pending) revert NoMatchingReservation();
+        campaign = self.campaigns[order.campaignId];
+        if (self.locks[campaign.merchantScope][order.buyerTag] != orderId) {
+            revert NoMatchingReservation();
+        }
     }
 }

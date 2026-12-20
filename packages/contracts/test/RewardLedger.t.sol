@@ -33,6 +33,101 @@ contract RewardLedgerTest {
         ledger.reserve(id, order, buyer, payment);
     }
 
+    function release(bytes32 order) external {
+        ledger.release(order);
+    }
+
+    function finalize(bytes32 order) external {
+        ledger.finalize(order);
+    }
+
+    function testReleaseRestoresTheBudgetAndAllowsAnotherCampaign() public {
+        ledger.reserve(A, "one", BUYER, 20);
+        ledger.release("one");
+        assert(ledger.orders["one"].status == RewardLedger.Status.Released);
+        assert(ledger.campaigns[A].available == 10);
+        assert(ledger.campaigns[A].reserved == 0);
+        assert(ledger.locks[SHOP][BUYER] == 0);
+        VM.expectRevert(RewardLedger.OrderAlreadyUsed.selector);
+        this.reserve(B, "one", BUYER, 20);
+
+        ledger.reserve(B, "two", BUYER, 20);
+        VM.expectRevert(RewardLedger.NoMatchingReservation.selector);
+        this.release("one");
+        VM.expectRevert(RewardLedger.NoMatchingReservation.selector);
+        this.finalize("one");
+        assert(ledger.locks[SHOP][BUYER] == "two");
+        assert(ledger.campaigns[B].reserved == 2);
+        assert(ledger.campaigns[A].available == 10);
+        uint256 earned = ledger.finalize("two");
+        assert(earned == 2);
+        VM.expectRevert(RewardLedger.RewardAlreadyEarned.selector);
+        this.reserve(A, "three", BUYER, 20);
+        assert(ledger.campaigns[A].available + ledger.campaigns[B].available == 18);
+    }
+
+    function testMismatchedLockCannotReleaseOrFinalizeAnOrder() public {
+        ledger.reserve(A, "one", BUYER, 20);
+        // Simulate inconsistent order and lock records to exercise the exact-ID check.
+        ledger.locks[SHOP][BUYER] = "other";
+        VM.expectRevert(RewardLedger.NoMatchingReservation.selector);
+        this.release("one");
+        VM.expectRevert(RewardLedger.NoMatchingReservation.selector);
+        this.finalize("one");
+        assert(ledger.locks[SHOP][BUYER] == "other");
+        assert(ledger.orders["one"].status == RewardLedger.Status.Pending);
+        assert(ledger.campaigns[A].reserved == 2);
+    }
+
+    function testFinalizationPermanentlyConsumesEligibility() public {
+        ledger.reserve(A, "one", BUYER, 20);
+        uint256 earned = ledger.finalize("one");
+        assert(earned == 2);
+        VM.expectRevert(RewardLedger.NoMatchingReservation.selector);
+        this.finalize("one");
+        VM.expectRevert(RewardLedger.NoMatchingReservation.selector);
+        this.release("one");
+        VM.expectRevert(RewardLedger.RewardAlreadyEarned.selector);
+        this.reserve(B, "two", BUYER, 20);
+        assert(ledger.campaigns[A].available == 8);
+        assert(ledger.campaigns[A].reserved == 0);
+        assert(ledger.campaigns[A].finalized == 2);
+        assert(ledger.campaigns[B].available == 10);
+        ledger.fund("other", "shop-two", 20, 2, 10);
+        ledger.reserve("other", "two", BUYER, 20);
+    }
+
+    function testUnrecognizedOrdersCannotChangeBalances() public {
+        VM.expectRevert(RewardLedger.NoMatchingReservation.selector);
+        this.release(0);
+        VM.expectRevert(RewardLedger.NoMatchingReservation.selector);
+        this.finalize("unknown");
+        assert(ledger.campaigns[A].available == 10);
+    }
+
+    function testFuzzBudgetConservation(uint128 amount, uint8 outcomes) public {
+        uint256 reward = uint256(amount) + 1;
+        uint256 deposit = 5 * reward;
+        ledger.fund("shop-offer", SHOP, reward + 1, reward, deposit);
+        RewardLedger.Campaign storage campaign = ledger.campaigns["shop-offer"];
+        for (uint256 i = 1; i <= 5; i++) {
+            ledger.reserve("shop-offer", bytes32(i), bytes32(i), reward + 1);
+            assert(campaign.reserved == i * reward);
+        }
+        uint256 earned;
+        for (uint256 i = 1; i <= 5; i++) {
+            if (outcomes & 1 == 1) {
+                earned += ledger.finalize(bytes32(i));
+            } else {
+                ledger.release(bytes32(i));
+            }
+            outcomes >>= 1;
+            assert(campaign.finalized == earned);
+            assert(campaign.reserved == (5 - i) * reward);
+            assert(campaign.available + campaign.reserved + campaign.finalized == deposit);
+        }
+    }
+
     function testFirstPaymentWinsInEitherCampaignOrder() public {
         checkCompetition(A, B, BUYER);
         checkCompetition(B, A, "buyer-two");

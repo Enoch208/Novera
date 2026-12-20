@@ -1,3 +1,4 @@
+import { report } from "./me/export.ts";
 import { accountStatement } from "../src/ledger/account.ts";
 import { reconcile } from "../src/ledger/sync.ts";
 import { uniqueLogs } from "../src/ledger/project.ts";
@@ -142,6 +143,20 @@ await withAnvil(chainId, async (port) => {
       const proof = buildProof(manifest, sale);
       const result = await verify(proof, transport);
       assert.deepEqual(result.availableUmec, ["10", "8"]);
+      const { html, csv } = report(result, "local");
+      assert(html.includes("HISTORICAL RECORD") && !html.includes("<script"));
+      assert(csv.includes("internal,") && csv.includes(",2,2,1,1,3,20,2,"));
+      for (const value of [
+        sale.buyer,
+        sale.first,
+        sale.second,
+        owner.address,
+        manifest.signer,
+        sale.returned,
+        sale.kept,
+      ]) {
+        assert(!html.includes(value) && !csv.includes(value));
+      }
       await assert.rejects(verify({ ...proof, chainId: 1 }, transport), /INVALID_RUN/);
       await assert.rejects(
         verify({ ...proof, expected: { ...proof.expected, price: "19" } }, transport),

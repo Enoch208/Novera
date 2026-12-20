@@ -1,0 +1,133 @@
+import { formatUnits } from "viem";
+import { execFileSync } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import { evmUnitsPerUmec } from "@novera/protocol";
+import type { verify } from "./proof.ts";
+
+type Run = Awaited<ReturnType<typeof verify>>;
+const utc = (timestamp: string) =>
+  new Date(Number(timestamp) * 1000).toISOString().replace("T", " ").replace(".000Z", " UTC");
+function amount(value: string) {
+  const n = BigInt(value);
+  if (n % evmUnitsPerUmec !== 0n) throw Error("Unsupported unit precision");
+  return String(n / evmUnitsPerUmec);
+}
+function escape(value: unknown) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+export function report(result: Run, commit: string) {
+  const {
+    contract,
+    chainId,
+    receipts,
+    availableUmec,
+    heldUmec,
+    endBlock,
+    verifiedTransactions,
+    gasDebits,
+  } = result;
+  const rows = receipts.flatMap((r, index) =>
+    r.timeline.map((t) => ({
+      offer: index === 0 ? "A" : "B",
+      outcome: r.status,
+      event: t.name,
+      time: utc(t.timestamp),
+      block: t.block,
+      logIndex: t.logIndex,
+      tx: t.transaction,
+    })),
+  );
+  const paid = receipts.filter((r) => r.status === "finalized");
+  const total = (values: string[]) => String(values.reduce((sum, v) => sum + BigInt(v), 0n));
+  const retained = amount(total(paid.map((r) => r.price)));
+  const spent = amount(total(paid.map((r) => r.reward)));
+  const gas = formatUnits(BigInt(total(gasDebits)), String(evmUnitsPerUmec).length - 1);
+  const table = (head: string[], values: (string | number)[][]) =>
+    "<table><thead><tr>" +
+    head.map((h) => "<th>" + escape(h) + "</th>").join("") +
+    "</tr></thead><tbody>" +
+    values
+      .map((cells) => "<tr>" + cells.map((c) => "<td>" + escape(c) + "</td>").join("") + "</tr>")
+      .join("") +
+    "</tbody></table>";
+  const html = `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Novera · Historical testnet settlement</title>
+<style>body{font:16px/1.55 system-ui;color:#1b2b2a;margin:3% auto;padding:0 4%;max-width:960px}h1,h2{line-height:1.15}h2{margin-top:2em}strong{color:#006651}code,td{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #ccd4d4;padding:.6em .3em;vertical-align:top}thead{background:#edf5f2}tr{break-inside:avoid}small{display:block;font:12px/1.6 monospace;overflow-wrap:anywhere}@media print{section{break-before:page}}</style>
+<main><strong>HISTORICAL RECORD · INTERNAL TESTNET REHEARSAL</strong>
+<h1>Novera settlement</h1><p>${escape(rows[0]!.time)} to ${escape(rows.at(-1)!.time)} · Meta Earth Hub · Chain ${chainId}</p>
+<p>One wallet paid for two orders from the same merchant. The first refund released the reward reservation. The second order settled after the pickup hold and earned a referral reward.</p>
+${table(
+  ["Offer", "Outcome", "Buyer paid", "Reward spent", "Budget left"],
+  receipts.map((r, i) => [
+    i === 0 ? "A" : "B",
+    r.status,
+    amount(r.price),
+    r.status === "finalized" ? amount(r.reward) : "0",
+    availableUmec[i]!,
+  ]),
+)}
+<p>All amounts use testnet umec. The merchant retained ${retained} in sales, spent ${spent} in rewards and left ${escape(heldUmec)} in the contract. The three sending wallets paid ${gas} in network fees across ${verifiedTransactions} transactions.</p>
+<h2>Completed withdrawals</h2>
+${table(
+  ["Recipient", "Amount", "Withdrawal transaction"],
+  receipts.flatMap((r) =>
+    r.credits.map((c) => [
+      c.kind === "buyerRefund" ? "Buyer" : c.kind === "saleProceeds" ? "Merchant" : "Referrer",
+      amount(c.amount),
+      c.withdrawn ?? "Pending",
+    ]),
+  ),
+)}
+<h2>How to verify</h2><p>Run <code>pnpm verify:me</code> at the revision below. Match the event names, blocks and log indexes against the public transaction receipts. This snapshot ends at block ${escape(endBlock)}. Public transactions can reveal wallet addresses.</p>
+<small>Contract ${escape(contract)}<br>Revision ${escape(commit)}</small>
+<section><h2>Historical event sequence</h2><p>Credits record amounts owed. Withdrawals record completed transfers.</p>
+${table(
+  ["Offer", "Time", "Event", "Block / log", "Transaction"],
+  rows.map((row) => [row.offer, row.time, row.event, row.block + " / " + row.logIndex, row.tx]),
+)}</section></main></html>`;
+  const csv =
+    [
+      "network,chain_id,participation,through_block,paid,picked_up,refunded,finalized,withdrawals,retained_umec,reward_umec,fees_umec",
+      [
+        "testnet",
+        chainId,
+        "internal",
+        endBlock,
+        receipts.length,
+        receipts.filter((r) => r.unlockAt).length,
+        receipts.filter((r) => r.status === "refunded").length,
+        paid.length,
+        receipts.flatMap((r) => r.credits).filter((c) => c.withdrawn).length,
+        retained,
+        spent,
+        gas,
+      ].join(","),
+    ].join("\r\n") + "\r\n";
+  return { html, csv };
+}
+export async function exportRun(result: Run) {
+  const dir = new URL("../../evidence/", import.meta.url);
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: new URL(".", import.meta.url),
+    encoding: "utf8",
+  }).trim();
+  const { html, csv } = report(result, commit);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  for (const [file, contents] of [
+    ["settlement.html", html],
+    ["metrics.csv", csv],
+    [
+      "receipts.json",
+      JSON.stringify({ commit, participation: "internal", ...result }, null, 2) + "\n",
+    ],
+  ] as const) {
+    await writeFile(new URL(file, dir), contents, { mode: 0o600 });
+  }
+}

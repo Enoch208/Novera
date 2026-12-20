@@ -51,3 +51,4 @@ indexer/envio-env.d.ts
 # Local testnet funding receipt export
 apps/api/me-funding.json
 apps/api/me-sale.json
+apps/api/evidence/

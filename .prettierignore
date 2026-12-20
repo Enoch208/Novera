@@ -8,3 +8,4 @@ indexer/.envio
 indexer/pnpm-lock.yaml
 apps/api/me-funding.json
 apps/api/me-sale.json
+apps/api/evidence/

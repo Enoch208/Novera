@@ -6,6 +6,10 @@ import { verify } from "./proof.ts";
 try {
   const evidence = JSON.parse(await readFile(new URL("./testnet.json", import.meta.url), "utf8"));
   const result = await verify(evidence, hubTransport(), hubBlockOne);
+  if (process.argv.includes("--export")) {
+    const { exportRun } = await import("./export.ts");
+    await exportRun(result);
+  }
   const { receipts, ...summary } = result;
   console.table(
     receipts.map((r) => ({

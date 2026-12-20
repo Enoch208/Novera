@@ -25,6 +25,7 @@ contract NoveraSettlement is PermitVerifier, ReentrancyGuard {
 
     struct Credit {
         address payee;
+        CreditKind kind;
         uint256 amount;
     }
 
@@ -62,7 +63,9 @@ contract NoveraSettlement is PermitVerifier, ReentrancyGuard {
         CreditKind kind,
         uint256 amount
     );
-    event Withdrawal(bytes32 indexed allocationId, address indexed payee, uint256 amount);
+    event Withdrawal(
+        bytes32 indexed allocationId, address indexed payee, CreditKind kind, uint256 amount
+    );
 
     constructor(address signer, Mode eligibilityMode) PermitVerifier(signer, eligibilityMode) {}
 
@@ -195,7 +198,7 @@ contract NoveraSettlement is PermitVerifier, ReentrancyGuard {
         // A later refund can restore funds to an already reclaimed campaign.
         uint256 sequence = kind == CreditKind.BudgetReclaim ? reclaimed[sourceId] : 0;
         bytes32 allocationId = keccak256(abi.encode(sourceId, kind, sequence));
-        credits[allocationId] = Credit({payee: payee, amount: amount});
+        credits[allocationId] = Credit({payee: payee, kind: kind, amount: amount});
         claimable[payee] += amount;
         creditLiability += amount;
         emit CreditIssued(allocationId, sourceId, payee, kind, amount);
@@ -209,6 +212,6 @@ contract NoveraSettlement is PermitVerifier, ReentrancyGuard {
         creditLiability -= credit.amount;
         (bool ok,) = payable(msg.sender).call{value: credit.amount}("");
         if (!ok) revert TransferFailed();
-        emit Withdrawal(allocationId, msg.sender, credit.amount);
+        emit Withdrawal(allocationId, msg.sender, credit.kind, credit.amount);
     }
 }

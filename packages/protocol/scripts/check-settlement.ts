@@ -15,6 +15,7 @@ import {
   walletActions,
   type Abi,
   type Hex,
+  zeroAddress,
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
@@ -29,6 +30,7 @@ import {
   walletMerchantScope,
   type CampaignTerms,
 } from "../src/permits.ts";
+import { orderReceipt, settlementEvents } from "../src/receipt.ts";
 
 const artifact = new URL(
   "../../contracts/out/NoveraSettlement.sol/NoveraSettlement.json",
@@ -75,6 +77,13 @@ async function exercise(port: number) {
   const domain = permitDomain(chainId, address);
   const now = (await client.getBlock()).timestamp;
   const scope = walletMerchantScope(owner.address);
+  const history = () =>
+    client.getLogs({ address, fromBlock: deployment.blockNumber, toBlock: "latest" });
+  const receiptFor = async (orderId: Hex) => {
+    const result = orderReceipt(chainId, address, orderId, await history());
+    assert(result);
+    return result;
+  };
 
   const read = (functionName: string, ...args: unknown[]) =>
     client.readContract({ ...contract, functionName, args });
@@ -171,17 +180,26 @@ async function exercise(port: number) {
     user: PrivateKeyAccount,
     amount: bigint,
   ) {
-    const credits = parseEventLogs({ abi, logs: receipt.logs, eventName: "CreditIssued" });
-    const credit = credits
-      .map((log) => log.args as unknown as { payee: Hex; allocationId: Hex; amount: bigint })
-      .find((entry) => entry.payee === user.address);
+    const credits = parseEventLogs({
+      abi: settlementEvents,
+      logs: receipt.logs,
+      eventName: "CreditIssued",
+    });
+    const credit = credits.find((log) => log.args.payee === user.address)?.args;
     assert(credit);
     assert.equal(credit.amount, amount);
+    assert.deepEqual(await read("credits", credit.allocationId), [
+      user.address,
+      credit.kind,
+      amount,
+    ]);
     const before = await client.getBalance({ address: user.address });
     const payment = await send(user, "withdraw", [credit.allocationId]);
     const after = await client.getBalance({ address: user.address });
     assert.equal(after - before + payment.gasUsed * payment.effectiveGasPrice, amount);
+    assert.deepEqual(await read("credits", credit.allocationId), [zeroAddress, 0, 0n]);
     assert.equal(await read("claimable", user.address), 0n);
+    return payment.transactionHash;
   }
 
   const a = await fund(1);
@@ -189,10 +207,19 @@ async function exercise(port: number) {
   const one = await quote(1, a, first);
   const two = await quote(2, b, second);
   await send(buyer, "pay", [one.permit, one.signature], one.permit.price);
+  const paid = await receiptFor(one.permit.orderId);
+  assert.equal(paid.status, "paid");
+  assert.equal(paid.termsHash, a.termsHash);
+  assert.equal(paid.linkCommitment, one.permit.linkCommitment);
   await expectRejected(two, "RewardPending");
   await send(buyer, "confirmPickup", [one.permit.orderId]);
+  assert.equal((await receiptFor(one.permit.orderId)).status, "holding");
   const refund = await send(owner, "refund", [one.permit.orderId]);
-  await withdraw(refund, buyer, 20n);
+  const refunded = await receiptFor(one.permit.orderId);
+  assert.equal(refunded.status, "refunded");
+  assert.equal(refunded.credits[0]?.kind, "buyerRefund");
+  assert.equal(refunded.credits[0]?.withdrawn, null);
+  const buyerWithdrawal = await withdraw(refund, buyer, 20n);
   assert.equal(await read("claimable", first.address), 0n);
 
   await send(buyer, "pay", [two.permit, two.signature], two.permit.price);
@@ -201,8 +228,34 @@ async function exercise(port: number) {
   await client.mine({ blocks: 1 });
   const settlement = await send(buyer, "finalize", [two.permit.orderId]);
   await expectRejected(await quote(3, a, first), "RewardAlreadyEarned");
-  await withdraw(settlement, second, 2n);
-  await withdraw(settlement, owner, 20n);
+  const rewardWithdrawal = await withdraw(settlement, second, 2n);
+  const partial = await receiptFor(two.permit.orderId);
+  assert.equal(partial.status, "finalized");
+  assert.equal(partial.credits[0]?.withdrawn, null);
+  assert.equal(partial.credits[1]?.withdrawn?.transaction, rewardWithdrawal);
+  const saleWithdrawal = await withdraw(settlement, owner, 20n);
+  const buyerReceipt = await receiptFor(one.permit.orderId);
+  const saleReceipt = await receiptFor(two.permit.orderId);
+  assert.equal(buyerReceipt.credits[0]?.withdrawn?.transaction, buyerWithdrawal);
+  assert.deepEqual(
+    saleReceipt.credits.map((credit) => [
+      credit.kind,
+      credit.payee,
+      credit.amount,
+      credit.withdrawn?.transaction,
+    ]),
+    [
+      ["saleProceeds", owner.address, "20", saleWithdrawal],
+      ["referralReward", second.address, "2", rewardWithdrawal],
+    ],
+  );
+  const logs = await history();
+  const withdrawalLog = logs.find((log) => log.transactionHash === saleWithdrawal);
+  assert(withdrawalLog);
+  const replay = (events: typeof logs) =>
+    orderReceipt(chainId, address, two.permit.orderId, events);
+  assert.deepEqual(replay([...logs].reverse().concat(logs)), saleReceipt);
+  assert.deepEqual(replay([...logs, { ...withdrawalLog, removed: true }]), partial);
   const balance = await client.getBalance({ address });
   assert.equal(balance, 18n);
   assert.equal(await read("rewardLiability"), balance);
@@ -216,6 +269,7 @@ async function exercise(port: number) {
       refund: refund.transactionHash,
       finalized: settlement.transactionHash,
       remainingBaseUnits: String(balance),
+      receipts: process.argv.includes("--receipts") ? [buyerReceipt, saleReceipt] : undefined,
     }),
   );
 }

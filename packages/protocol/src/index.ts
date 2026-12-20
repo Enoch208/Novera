@@ -3,3 +3,4 @@ export * from "./chains.ts";
 export * from "./funding.ts";
 export * from "./money.ts";
 export * from "./permits.ts";
+export * from "./receipt.ts";

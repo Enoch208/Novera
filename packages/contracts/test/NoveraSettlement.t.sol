@@ -173,7 +173,9 @@ contract NoveraSettlementTest is PermitFixture {
         bytes32 rewardId = _id("one", NoveraSettlement.CreditKind.ReferralReward, 0);
         VM.expectRevert(NoveraSettlement.TransferFailed.selector);
         settlement.withdraw(rewardId);
-        (address payee, uint256 amount) = settlement.credits(rewardId);
+        (address payee, NoveraSettlement.CreditKind kind, uint256 amount) =
+            settlement.credits(rewardId);
+        assert(kind == NoveraSettlement.CreditKind.ReferralReward);
         assert(payee == address(this) && amount == 2);
         assert(settlement.claimable(address(this)) == 2);
         _check(18, 0, 22);

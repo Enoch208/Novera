@@ -1,0 +1,32 @@
+[Unit]
+Description=Novera Hub checkout
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=novera-api
+Group=novera-api
+WorkingDirectory=/opt/novera/current/apps/api
+EnvironmentFile=/etc/novera/deployment
+EnvironmentFile=/etc/novera/permit
+Environment=PORT=8840
+StateDirectory=novera
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/novera
+ExecStart=/usr/bin/node src/server.ts
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

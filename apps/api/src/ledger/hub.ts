@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+import { stateFile } from "../state.ts";
 import { isHash, zeroHash, type Address, type Transport } from "viem";
 import { hubBlockOne, hubTransport, chainId } from "../../scripts/me/network.ts";
 import { abiHash, recordedProof } from "../../scripts/me/proof.ts";
@@ -67,7 +67,7 @@ export function deploymentLedger(pin: Pin, transport: Transport, expectedMode: 0
         transport,
         expectedMode,
         checkpoint: hubBlockOne,
-        path: fileURLToPath(new URL("../../ledger.sqlite", import.meta.url)),
+        path: stateFile("ledger.sqlite"),
       },
       mode,
     );

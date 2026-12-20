@@ -2,7 +2,7 @@ import { hubConfirmations } from "../ledger/sync.ts";
 import { identityPolicy } from "../identity/policy.ts";
 import { hubBlockOne } from "../../scripts/me/network.ts";
 import { deploymentLedger, deploymentPin } from "../ledger/hub.ts";
-import { fileURLToPath } from "node:url";
+import { stateFile } from "../state.ts";
 import { eligibilityMode, evmUnitsPerUmec, metaEarthTestnetConfig } from "@novera/protocol";
 import { getAddress, http, isAddress, isHex, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -51,7 +51,7 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
     confirmations: hubConfirmations,
     ledger: deploymentLedger(pin, transport, policy),
     ...(profile === "meId" ? { identity: identityPolicy(address, tagKey) } : {}),
-    path: fileURLToPath(new URL("../../checkout.sqlite", import.meta.url)),
+    path: stateFile("checkout.sqlite"),
     read: settlementReader(transport, address, signer.address, policy, {
       checkpoint: hubBlockOne,
       codeHash: pin.codeHash,

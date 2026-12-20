@@ -1,0 +1,28 @@
+[Unit]
+Description=Novera web dashboard
+After=network-online.target novera-api.service
+Wants=network-online.target
+
+[Service]
+User=novera-web
+Group=novera-web
+WorkingDirectory=/opt/novera/current/apps/web
+EnvironmentFile=/etc/novera/deployment
+ReadWritePaths=/opt/novera/current/apps/web/.next/cache
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3140
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

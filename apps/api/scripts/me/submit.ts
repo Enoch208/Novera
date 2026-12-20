@@ -75,7 +75,9 @@ export async function submit(
       ]);
   check(nonce === step, "UNEXPECTED_WALLET_NONCE");
   check(
-    gasPrice > 0n && gasPrice <= maxGasPrice && gas <= (step === 0 ? 4_000_000n : 600_000n),
+    gasPrice > 0n &&
+      gasPrice <= maxGasPrice &&
+      gas <= (call.to === undefined ? 4_000_000n : 600_000n),
     "GAS_LIMIT_EXCEEDED",
   );
   const serializedTransaction = await owner.signTransaction({

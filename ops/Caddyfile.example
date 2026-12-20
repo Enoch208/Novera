@@ -1,0 +1,17 @@
+novera.69-62-114-155.sslip.io {
+	encode zstd gzip
+	header {
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	@dashboard path / /start /how-it-works /trust /legal/privacy /legal/disclosures /judge /judge/* /earn/identity /earn/rewards /merchant /merchant/* /orders /orders/* /offers/* /buy/* /r/* /proof/* /api/settlement/* /_next/* /demo/* /brands/* /stack/* /favicon.ico /apple-icon.png /icon.png
+	handle @dashboard {
+		reverse_proxy 127.0.0.1:3140
+	}
+	handle {
+		redir /start 302
+	}
+}

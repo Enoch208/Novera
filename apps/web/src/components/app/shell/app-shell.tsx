@@ -1,5 +1,5 @@
 "use client";
-import { useHub } from "@/components/settlement/hub";
+import { useHubNavigation } from "@/components/settlement/hub";
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -32,7 +32,7 @@ const useSellWithoutBusinessRedirect = (area: string) => {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const hub = useHub();
+  const hub = useHubNavigation();
   const defaultArea = useShellArea();
   const area = hub?.area ?? defaultArea;
   const mode = useModeStore((state) => state.mode);

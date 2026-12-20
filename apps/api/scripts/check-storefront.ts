@@ -337,6 +337,10 @@ for (const [mode, scenario, width] of [
           await operator.wait("Awaiting pickup");
           await operator.page.locator("main a[href^='/orders/']").first().click();
           assert(!csv.includes(operator.page.url().split("/").at(-1) ?? ""));
+          await operator.page
+            .locator('a[aria-current="page"][href="/merchant"]:visible')
+            .first()
+            .waitFor();
           await operator.click("Mark ready for pickup");
           await operator.wait("Ready for pickup");
           assert.equal(operator.count(), 0);
@@ -459,6 +463,10 @@ for (const [mode, scenario, width] of [
           await referrer.wait("Referred orders");
           await referrer.page.locator("main a[href^='/orders/']").first().click();
           await referrer.wait("Payment details");
+          await referrer.page
+            .locator('a[aria-current="page"][href="/earn/rewards"]:visible')
+            .first()
+            .waitFor();
           assert.equal(
             await referrer.page.getByRole("button", { name: "Create receipt link" }).count(),
             0,
@@ -472,6 +480,9 @@ for (const [mode, scenario, width] of [
             assert.equal(referrer.count(), 1);
             assert.equal(await rpc.getBalance({ address }), 20n * evmUnitsPerUmec);
           }
+          await operator.page.getByRole("button", { name: /^Sign out/ }).click();
+          await operator.wait("Connect your wallet");
+          assert.equal(await operator.page.getByText("Payment details").count(), 0);
           assert.equal(shop.count(), 4);
           assert.equal(customer.count(), 4);
           assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 3);

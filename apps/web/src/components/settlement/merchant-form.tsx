@@ -60,7 +60,11 @@ export function MerchantForm({ app }: { app: Deployment | null }) {
               ? "Review funding"
               : "Create an offer"
       }
-      description={"One reward per " + (app?.mode==="meId"?"ME ID":"wallet") + " across your shop’s offers."}
+      description={
+        "One reward per " +
+        (app?.mode === "meId" ? "ME ID" : "wallet") +
+        " across your shop’s offers."
+      }
     >
       <Card className="max-w-3xl space-y-4">
         <form

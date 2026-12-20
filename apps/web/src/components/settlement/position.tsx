@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { CopyField } from "@/components/ui/copy-field";
 import { Button } from "@/components/ui/button";
 import { KeyValue } from "@/components/ui/key-value";
-import { routes } from "@/lib/routes";
+import { routes, routeTo } from "@/lib/routes";
 import { money, short, when, type Deployment } from "@/lib/settlement/offer";
 import {
   readPosition,
@@ -15,7 +15,7 @@ import {
   type BuyerOrder,
 } from "@/lib/settlement/status";
 import type { Session } from "@/lib/settlement/wallet";
-import { PrivatePage } from "./hub";
+import { PrivatePage, useHubNavigation } from "./hub";
 import { Resource } from "./resource";
 import { useCheckout } from "./use-checkout";
 import { ActionReview, operations } from "./action-review";
@@ -90,6 +90,14 @@ function OrderDetail({
     : buyer
       ? { label: "Your orders", href: routes.orders }
       : { label: "Referral rewards", href: routes.rewards };
+  const showSection = useHubNavigation()?.showSection;
+  const path = routeTo.order(order.orderId);
+  useEffect(() => {
+    showSection?.({ path, parent: parent.href });
+    return () => {
+      showSection?.(null);
+    };
+  }, [showSection, path, parent.href]);
   const step = order.resolution ? 3 : order.pickup ? 2 : 1;
   const ready = order.status === "paid" && order.readyAt && !ended;
   const label = ready ? "Ready for pickup" : status[order.status];

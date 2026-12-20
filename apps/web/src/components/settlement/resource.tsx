@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { PageSkeleton, ProductPage } from "@/components/product/page";
 import { Card } from "@/components/ui/card";
 import { explain } from "@/lib/settlement/errors";
+import { CheckoutIssue } from "@/lib/settlement/wallet";
 import { useHub } from "./hub";
 
 export function Resource<T>({
@@ -36,7 +37,7 @@ function Read<T>({
   refresh: () => void;
   children: (data: T, reload: () => void) => ReactNode;
 }) {
-  const [state, set] = useState<{ value: T } | { error: string }>();
+  const [state, set] = useState<{ value: T } | { error: string; expired: boolean }>();
   const hub = useHub();
   const me = hub?.app?.mode === "meId";
   useEffect(() => {
@@ -46,7 +47,11 @@ function Read<T>({
         if (current) set({ value });
       },
       (error: unknown) => {
-        if (current) set({ error: explain(error, me) });
+        if (current)
+          set({
+            error: explain(error, me),
+            expired: error instanceof CheckoutIssue && error.message === "SIGN_IN_REQUIRED",
+          });
       },
     );
     return () => {
@@ -59,8 +64,8 @@ function Read<T>({
       <ProductPage title={title}>
         <Card className="max-w-xl space-y-4">
           <p role="alert">{state.error}</p>
-          <Button variant="secondary" onClick={refresh}>
-            Try again
+          <Button variant="secondary" onClick={state.expired ? hub?.signOut : refresh}>
+            {state.expired ? "Return to sign in" : "Try again"}
           </Button>
         </Card>
       </ProductPage>

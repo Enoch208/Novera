@@ -1,5 +1,5 @@
 "use client";
-import { useHub } from "@/components/settlement/hub";
+import { useHubNavigation } from "@/components/settlement/hub";
 
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
@@ -16,7 +16,7 @@ export function TabBar({ area }: { area: ShellArea | "discover" }) {
     area === "discover"
       ? { "earn-home": shellCopy.workspaces.earn, "sell-overview": shellCopy.workspaces.sell }
       : {};
-  const hub = useHub();
+  const hub = useHubNavigation();
   const tabs = hub
     ? hubTabs
     : ids.flatMap((id) =>
@@ -31,7 +31,7 @@ export function TabBar({ area }: { area: ShellArea | "discover" }) {
     >
       <ul className="grid grid-cols-4">
         {tabs.map((item) => {
-          const active = isActiveHref(pathname, item.href);
+          const active = isActiveHref(hub?.activePath ?? pathname, item.href);
           return (
             <li key={item.id}>
               <Link

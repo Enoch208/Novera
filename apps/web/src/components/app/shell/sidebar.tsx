@@ -1,5 +1,5 @@
 "use client";
-import { useHub } from "@/components/settlement/hub";
+import { useHubNavigation } from "@/components/settlement/hub";
 
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
@@ -46,7 +46,7 @@ function NavSection({
 export function Sidebar({ area }: { area: ShellArea }) {
   const collapsed = useWorkspaceStore((state) => state.sidebarCollapsed);
   const toggle = useWorkspaceStore((state) => state.toggleSidebar);
-  const hub = useHub();
+  const hub = useHubNavigation();
   const bottom = hub ? hubNav.help : accountNav.filter((item) => bottomIds.has(item.id));
   return (
     <aside

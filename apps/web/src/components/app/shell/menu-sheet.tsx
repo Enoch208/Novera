@@ -1,5 +1,5 @@
 "use client";
-import { useHub } from "@/components/settlement/hub";
+import { useHubNavigation } from "@/components/settlement/hub";
 
 import { Dialog } from "@/components/ui/dialog";
 import { shellCopy } from "@/lib/copy";
@@ -18,7 +18,7 @@ export function MenuSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const hub = useHub();
+  const hub = useHubNavigation();
   const isOperator = useSessionStore((state) => state.isOperator);
   const close = () => {
     onOpenChange(false);

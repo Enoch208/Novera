@@ -1,5 +1,6 @@
 "use client";
 
+import { useHubNavigation } from "@/components/settlement/hub";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,8 +20,9 @@ export function NavLink({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const hub = useHubNavigation();
   const mode = useModeStore((state) => state.mode);
-  const active = isActiveHref(pathname, item.href);
+  const active = isActiveHref(hub?.activePath ?? pathname, item.href);
   const demoOnly =
     mode === "live" && item.feature !== null && featureStatus(item.feature) === "demo-only";
   return (

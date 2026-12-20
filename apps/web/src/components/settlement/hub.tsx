@@ -23,16 +23,33 @@ type Hub = {
   session: Session | null;
   remember: (value: Session) => void;
   signOut: () => void;
-  area: "sell" | "earn";
 };
 const Context = createContext<Hub | null>(null);
 export const useHub = () => useContext(Context);
 
+type Section = { path: string; parent: string };
+const Navigation = createContext<{
+  area: "sell" | "earn";
+  activePath: string;
+  showSection: (section: Section | null) => void;
+} | null>(null);
+export const useHubNavigation = () => useContext(Navigation);
+
+// A single private order URL serves all three roles. Select its parent only
+// after reading the order with the current wallet.
+function HubNavigation({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const [section, showSection] = useState<Section | null>(null);
+  const activePath = section?.path === path ? section.parent : path;
+  const area = activePath.startsWith(routes.merchant) ? "sell" : "earn";
+  return (
+    <Navigation.Provider value={{ area, activePath, showSection }}>{children}</Navigation.Provider>
+  );
+}
+
 export function HubProvider({ app, children }: { app: Deployment | null; children: ReactNode }) {
   const [session, remember] = useState<Session | null>(null);
   const [epoch, reset] = useState(0);
-  const path = usePathname();
-  const area = path.startsWith(routes.merchant) ? "sell" : "earn";
   const drop = () => {
     remember(null);
     reset((v) => v + 1);
@@ -63,8 +80,8 @@ export function HubProvider({ app, children }: { app: Deployment | null; childre
       void request("auth/sign-out", { body: {}, csrf: session.csrfToken }).catch(() => undefined);
   }
   return (
-    <Context.Provider key={epoch} value={{ app, session, remember, signOut, area }}>
-      {children}
+    <Context.Provider key={epoch} value={{ app, session, remember, signOut }}>
+      <HubNavigation>{children}</HubNavigation>
     </Context.Provider>
   );
 }

@@ -185,8 +185,8 @@ await withAnvil(chain.id, async (port) => {
           args: [id],
         }),
       );
-    async function fund(owner: PrivateKeyAccount, label: string) {
-      const terms = await api.prepare(owner.address, "fund-" + label, campaign);
+    async function fund(owner: PrivateKeyAccount, label: string, draft = campaign) {
+      const terms = await api.prepare(owner.address, "fund-" + label, draft);
       assert.equal(terms.terms.mode, 1);
       await pay(owner, terms.transaction);
       const id = terms.terms.campaignId;
@@ -199,6 +199,74 @@ await withAnvil(chain.id, async (port) => {
         input: { code, termsHash: terms.permit.termsHash },
       };
     }
+    type Quote = Awaited<ReturnType<typeof api.quote>>;
+    async function compete(
+      first: PrivateKeyAccount,
+      winning: Quote,
+      second: PrivateKeyAccount,
+      losing: Quote,
+    ) {
+      // Both calls must be valid against exactly the same starting state.
+      const [flightA, flightB] = await Promise.all([
+        api.preflight(first.address, "pay", winning.permit.orderId),
+        api.preflight(second.address, "pay", losing.permit.orderId),
+      ]);
+      assert.equal(flightA.blockHash, flightB.blockHash);
+      const before = await setup.ledger();
+      const balance = (who: PrivateKeyAccount) => rpc.getBalance({ address: who.address });
+      const [balanceA, balanceB] = await Promise.all([balance(first), balance(second)]);
+      const send = (wallet: PrivateKeyAccount, quote: Quote, gasPrice: bigint) =>
+        rpc.sendTransaction({
+          account: wallet,
+          to: address,
+          gas: 650000n,
+          gasPrice,
+          value: BigInt(quote.transaction.value),
+          data: quote.transaction.data,
+        });
+      await rpc.setAutomine(false);
+      try {
+        // Specify fee order and queue both payments before mining one block.
+        const aHash = await send(first, winning, 3_000_000_000n);
+        const bHash = await send(second, losing, 2_000_000_000n);
+        await rpc.mine({ blocks: 1 });
+        const [a, b] = await Promise.all([mined(aHash), mined(bHash, false)]);
+        assert.equal(a.blockHash, b.blockHash);
+        assert.equal(a.blockNumber, before.height + 1n);
+        assert.equal(b.logs.length, 0);
+        assert.equal(
+          balanceA - (await balance(first)),
+          BigInt(winning.transaction.value) + a.gasUsed * a.effectiveGasPrice,
+        );
+        assert.equal(balanceB - (await balance(second)), b.gasUsed * b.effectiveGasPrice);
+        const after = await setup.ledger();
+        assert.equal(after.paymentEscrow - before.paymentEscrow, BigInt(winning.transaction.value));
+        assert.equal(after.receipts.length, before.receipts.length + 1);
+        assert.equal(after.receipts.at(-1)?.orderId, winning.permit.orderId);
+        assert.equal(
+          after.receipts.some((r) => r.orderId === losing.permit.orderId),
+          false,
+        );
+        const held = (ledger: typeof after) =>
+          ledger.campaigns.reduce((sum, c) => sum + c.reserved, 0n);
+        assert.equal(held(after) - held(before), BigInt(winning.permit.reward));
+        await assert.rejects(
+          api.preflight(second.address, "pay", losing.permit.orderId),
+          /CALL_REVERTED/,
+        );
+        const { trackingId } = await api.track(second.address, "lost-" + bHash, {
+          operation: "pay",
+          id: losing.permit.orderId,
+          hash: bHash,
+        });
+        const tracked = await api.tracked(second.address, trackingId);
+        assert.equal(tracked.status, "reverted");
+        assert.equal(tracked.hash, bHash);
+      } finally {
+        await rpc.setAutomine(true);
+      }
+    }
+
     const a = await fund(seller, "first");
     const b = await fund(branch, "second");
     const c = await fund(other, "third");
@@ -224,12 +292,12 @@ await withAnvil(chain.id, async (port) => {
       /ENROLLMENT_CHANGED/,
     );
     identities.set(buyer.address, original);
-    await pay(buyer, one.transaction);
+    await compete(buyer, one, alternate, two);
     await assert.rejects(
       api.preflight(alternate.address, "pay", two.permit.orderId),
-      /CALL_REVERTED/,
+      /CHECK_SUBMITTED_TRANSACTION/,
     );
-    await pay(alternate, two.transaction, false);
+
     await assert.rejects(api.quote(alternate.address, "pending", b.input), /REWARD_PENDING/);
     await act(buyer, "confirmPickup", one.permit.orderId);
     outage = true;
@@ -317,6 +385,28 @@ await withAnvil(chain.id, async (port) => {
     const late = account();
     identities.set(late.address, "private-late-buyer");
     await rpc.setBalance({ address: late.address, value: 10n ** 20n });
+    const rival = account();
+    identities.set(rival.address, "private-second-customer");
+    await rpc.setBalance({ address: rival.address, value: 10n ** 20n });
+    const single = await fund(seller, "one-slot", {
+      ...campaign,
+      slots: 1n,
+      fundingAmount: campaign.reward,
+    });
+    const [winner, loser] = await Promise.all([
+      api.quote(late.address, "last-slot-a", single.input),
+      api.quote(rival.address, "last-slot-b", single.input),
+    ]);
+    assert.notEqual(winner.permit.buyerTag, loser.permit.buyerTag);
+    await compete(late, winner, rival, loser);
+    const exhausted = await api.funding(seller.address, single.id);
+    assert.equal(exhausted.available, "0");
+    assert.equal(exhausted.reserved, "2");
+    const cancel = await api.preflight(late.address, "cancel", winner.permit.orderId);
+    await pay(late, cancel.transaction);
+    const restored = await api.funding(seller.address, single.id);
+    assert.equal(restored.available, "2");
+    assert.equal(restored.reserved, "0");
     const missed = await api.quote(late.address, "missed-order", c.input);
     await pay(buyer, latest.transaction);
     await pay(late, missed.transaction);
@@ -451,6 +541,7 @@ await withAnvil(chain.id, async (port) => {
         identity: "fixture",
         sharedMerchant: true,
         duplicateBlocked: true,
+        sameBlockRaces: ["merchant-lock", "last-slot"],
         retryAfterRefund: true,
         independentMerchant: true,
         rawIdentityStored: false,

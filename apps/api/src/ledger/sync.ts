@@ -113,6 +113,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
         );
       }),
     );
+    const campaigns = [];
     for (const campaign of ledger.campaigns) {
       const args = [campaign.campaignId] as const;
       const request = { ...at, abi: checkoutAbi, args };
@@ -131,6 +132,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
           campaign.reserved === budget.reserved &&
           campaign.finalized === budget.finalized,
       );
+      campaigns.push({ ...campaign, endsAt: terms.endsAt });
     }
     const surplus =
       balance - ledger.rewardLiability - ledger.paymentEscrow - ledger.creditLiability;
@@ -140,6 +142,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
     if (mode !== "compare") db.save(prior?.revision, from, recent, height, block.hash);
     return {
       ...ledger,
+      campaigns,
       contract: address,
       chainId: metaEarthTestnetId,
       policy,

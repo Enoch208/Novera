@@ -44,6 +44,7 @@ it("coalesces concurrent settlement reads without reusing another wallet's state
     owner: contract,
     termsHash: hash,
     fundedAtBlock: 25n,
+    endsAt: snapshot.timestamp,
     funding: { transaction: hash, block: "25", logIndex: 0 },
     deposit: 2n,
     available: 2n,
@@ -57,6 +58,7 @@ it("coalesces concurrent settlement reads without reusing another wallet's state
   const get = statementReader(read, expected);
   const [owner, other] = await Promise.all([get(contract), get(zeroAddress)]);
   expect(owner.campaigns).toHaveLength(1);
+  expect(owner.campaigns[0]?.endsAt).toBe(String(snapshot.timestamp));
   expect(other.campaigns).toHaveLength(0);
   expect((await get(contract)).campaigns).toEqual(owner.campaigns);
   expect(read).toHaveBeenCalledTimes(1);

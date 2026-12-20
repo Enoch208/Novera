@@ -51,6 +51,7 @@ export function accountStatement(snapshot: Snapshot, wallet: Address, activity?:
     .map((c) => ({
       campaignId: c.campaignId,
       fundedAtBlock: String(c.fundedAtBlock),
+      endsAt: String(c.endsAt),
       funding: c.funding,
       actions: campaignActions(wallet, contract, c.campaignId, c.closed, c.available),
       activity: activity?.(c.campaignId, height) ?? null,

@@ -290,6 +290,11 @@ await withAnvil(chain.id, async (port) => {
       await order.get("campaigns/" + id, 404);
       const budget = await merchant.get<Budget>("campaigns/" + id);
       assert.equal(budget.deposit, "10");
+      assert.equal(budget.price, body.price);
+      assert.equal(budget.reward, body.reward);
+      assert.equal(budget.endsAt, endsAt);
+      assert.equal(budget.pickupSeconds, body.pickupSeconds);
+      assert.equal(budget.holdSeconds, body.holdSeconds);
       assert.equal(budget.available, "10");
       const link = await enroll<Link>(route, "enroll-" + item, {});
       assert.equal(link.url, origin + "/r/" + link.code);
@@ -459,7 +464,10 @@ await withAnvil(chain.id, async (port) => {
     assert.deepEqual(await merchant.get<History>(historyPath), paidHistory);
     type Dashboard = Awaited<ReturnType<Checkout["dashboard"]>>;
     const sellerOverview = await merchant.get<Dashboard>("me/dashboard/seller");
-    assert(sellerOverview.campaigns.some((c) => c.campaignId === first.permit.campaignId));
+    assert.equal(
+      sellerOverview.campaigns.find((c) => c.campaignId === first.permit.campaignId)?.endsAt,
+      endsAt,
+    );
     assert(
       sellerOverview.orders.some(
         (o) => o.orderId === first.permit.orderId && o.readyAt === prepared.readyAt,

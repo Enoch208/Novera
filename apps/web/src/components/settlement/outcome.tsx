@@ -58,8 +58,8 @@ export function Outcome({
             {result.campaign.item}
           </h2>
           <p className="text-body mt-2 tabular-nums">
-            {money(result.campaign.available)} available · {result.campaign.remainingSlots} rewards
-            left
+            {money(result.campaign.available)} available · {result.campaign.remainingSlots}{" "}
+            {result.campaign.remainingSlots === "1" ? "reward" : "rewards"} left
           </p>
         </div>
       ) : (

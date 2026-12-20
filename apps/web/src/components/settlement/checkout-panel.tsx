@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { CopyField } from "@/components/ui/copy-field";
 import { Badge } from "@/components/ui/badge";
 import { money, short, when, type Deployment } from "@/lib/settlement/offer";
+import { MerchantBudget } from "./merchant-budget";
 import { BuyerControls } from "./buyer-controls";
 import { Outcome } from "./outcome";
 import type { useCheckout } from "./use-checkout";
@@ -25,10 +26,13 @@ export function CheckoutPanel({
   const merchant = kind === "fund";
   const panel = useRef<HTMLElement>(null);
   const review = saved ? undefined : context?.review;
-  const stage = result?.type ?? (saved ? "saved" : review ? "review" : "start");
+  const stage =
+    result?.type === "funded" && result.budget
+      ? "budget"
+      : (result?.type ?? (saved ? "saved" : review ? "review" : "start"));
   useLayoutEffect(() => {
     const node = panel.current;
-    if (!node || stage === "start") return;
+    if (!node || stage === "start" || stage === "budget") return;
     node.focus({ preventScroll: true });
     if (stage === "review") {
       node.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -40,6 +44,7 @@ export function CheckoutPanel({
     return (
       <section ref={panel} tabIndex={-1} className="space-y-4 outline-none">
         <Outcome result={result} origin={app.origin} />
+        {result.type === "funded" && <MerchantBudget flow={flow} budget={result.budget} />}
         {result.type === "paid" && <BuyerControls order={result.order} flow={flow} />}
       </section>
     );
@@ -63,7 +68,9 @@ export function CheckoutPanel({
         <div className="space-y-2" role="status">
           <Badge dot tone={saved.confirmed && !saved.action ? "ink" : "amber"}>
             {saved.action
-              ? "Order update pending"
+              ? merchant
+                ? "Offer update pending"
+                : "Order update pending"
               : saved.confirmed
                 ? merchant
                   ? "Previous offer"

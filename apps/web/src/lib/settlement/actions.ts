@@ -2,7 +2,7 @@ import { checkoutAbi } from "@novera/protocol";
 import { encodeFunctionData, type Hex } from "viem";
 import { actionPreview, checkSimulation, requireMatch } from "./payment";
 import type { Deployment } from "./offer";
-import type { BuyerOperation, BuyerOrder } from "./status";
+import type { BuyerOperation, BuyerOrder, Success, Update } from "./status";
 import { request, type Session } from "./wallet";
 
 export function refundCredit(order: BuyerOrder) {
@@ -24,16 +24,41 @@ function target(order: BuyerOrder, operation: BuyerOperation): Hex {
 
 export async function reviewAction(
   app: Deployment,
-  order: BuyerOrder,
-  operation: BuyerOperation,
+  result: Success,
+  operation: Update,
   session: Session,
+  allocation?: Hex,
 ) {
-  requireMatch(app.contract === order.contract && session.address === order.buyer);
-  const id = target(order, operation);
+  let id: Hex;
+  if (result.type === "paid") {
+    const { order } = result;
+    requireMatch(
+      app.contract === order.contract &&
+        session.address === order.buyer &&
+        operation !== "close" &&
+        operation !== "reclaimAvailable",
+    );
+    id = target(order, operation);
+  } else {
+    const { campaign, budget } = result;
+    requireMatch(
+      budget && campaign.owner === session.address && budget.campaignId === campaign.campaignId,
+    );
+    id = campaign.campaignId;
+    if (operation === "withdraw") {
+      const credit = budget.credits.find((c) => c.allocationId === allocation);
+      requireMatch(credit && !credit.withdrawn);
+      id = credit.allocationId;
+    } else
+      requireMatch(
+        (operation === "close" && !budget.closed) ||
+          (operation === "reclaimAvailable" && budget.closed && BigInt(budget.available) > 0n),
+      );
+  }
   const preview = actionPreview.parse(
     await request("transactions/preflight/" + operation + "/" + id, { csrf: session.csrfToken }),
   );
-  checkSimulation(preview, app, order.buyer);
+  checkSimulation(preview, app, session.address);
   const expected = encodeFunctionData({ abi: checkoutAbi, functionName: operation, args: [id] });
   requireMatch(preview.transaction.data === expected && preview.transaction.value === "0");
   return { operation, id, preview };

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { keccak256, stringToHex } from "viem";
 import { amount, fundingReceipt, hash, walletAddress, type Deployment } from "./offer";
+import { readBudget, type Budget } from "./budget";
 import { requireMatch } from "./payment";
 import { CheckoutIssue, request, type Session } from "./wallet";
 
@@ -12,7 +13,14 @@ export const buyerOperation = z.enum([
   "withdraw",
 ]);
 export type BuyerOperation = z.infer<typeof buyerOperation>;
-const followUp = z.object({ operation: buyerOperation, id: hash, hash: hash.optional() });
+const operationName = z.union([buyerOperation, z.enum(["close", "reclaimAvailable"])]);
+export type Update = z.infer<typeof operationName>;
+const followUp = z.object({
+  operation: operationName,
+  prior: amount.optional(),
+  id: hash,
+  hash: hash.optional(),
+});
 export const attempt = z.object({
   operation: z.enum(["fund", "pay"]),
   id: hash,
@@ -89,11 +97,11 @@ export type BuyerOrder = z.infer<typeof order>;
 const tracked = z.object({
   hash,
   id: hash,
-  operation: z.union([buyerOperation, z.enum(["fund", "pay"])]),
+  operation: z.union([operationName, z.enum(["fund", "pay"])]),
   status: z.enum(["confirmed", "confirming", "reverted", "unseen", "pending"]),
 });
 export type Success =
-  | { type: "funded"; campaign: z.infer<typeof campaign> }
+  | { type: "funded"; campaign: z.infer<typeof campaign>; budget?: Budget }
   | { type: "paid"; order: z.infer<typeof order> };
 
 export async function reconcile(
@@ -101,12 +109,25 @@ export async function reconcile(
   record: Attempt,
   session: Session,
   code?: string,
+  withBudget = false,
 ): Promise<Success | null> {
   const { id, operation, wallet } = record;
   requireMatch(app.contract === record.contract && wallet === session.address);
   const csrf = session.csrfToken;
   let verified;
-  requireMatch(operation === (code ? "pay" : "fund") && (!record.action || operation === "pay"));
+  requireMatch(operation === (code ? "pay" : "fund"));
+  if (record.action) {
+    const action = record.action;
+    requireMatch(
+      record.confirmed &&
+        record.hash &&
+        (action.operation === "withdraw" ||
+          (action.id === id &&
+            (operation === "fund"
+              ? action.operation === "close" || action.operation === "reclaimAvailable"
+              : buyerOperation.safeParse(action.operation).success))),
+    );
+  }
   const submitted = record.action ?? record;
   if (submitted.hash) {
     const { trackingId } = z.object({ trackingId: hash }).parse(
@@ -130,8 +151,27 @@ export async function reconcile(
         result.campaignId === id &&
           result.owner === wallet &&
           result.deposit === record.value &&
-          (!verified || result.fundingReceipt.transaction === verified),
+          (!record.action
+            ? !verified || result.fundingReceipt.transaction === verified
+            : record.hash === result.fundingReceipt.transaction),
       );
+      if (withBudget || record.action) {
+        const budget = await readBudget(app, id, result.deposit, csrf);
+        const action = record.action;
+        if (action) {
+          if (action.operation === "close") {
+            if (!budget.closed) return null;
+          } else if (action.operation === "reclaimAvailable") {
+            if (BigInt(budget.reclaimed) <= BigInt(action.prior ?? "0")) return null;
+          } else {
+            requireMatch(action.operation === "withdraw");
+            const credit = budget.credits.find((c) => c.allocationId === action.id);
+            if (!credit?.withdrawal) return null;
+            requireMatch(!verified || verified === credit.withdrawal.transaction);
+          }
+        }
+        return { type: "funded", campaign: result, budget };
+      }
       return { type: "funded", campaign: result };
     } catch (error) {
       if (error instanceof CheckoutIssue && error.message === "AWAITING_FUNDING") return null;

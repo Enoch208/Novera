@@ -52,7 +52,9 @@ export function MerchantForm({ app }: { app: Deployment | null }) {
     <ProductPage
       title={
         flow.result
-          ? "Offer funded"
+          ? flow.result.type === "funded" && flow.result.campaign.closed
+            ? "Closed offer"
+            : "Offer funded"
           : flow.saved
             ? "Funding status"
             : review
@@ -122,7 +124,8 @@ export function MerchantForm({ app }: { app: Deployment | null }) {
           </div>
         </form>
         {recovering && app && <CheckoutPanel flow={flow} app={app} kind="fund" />}
-        {(flow.result?.type === "funded" || flow.saved?.confirmed) && (
+        {((flow.result?.type === "funded" && !flow.action) ||
+          (flow.saved?.confirmed && !flow.saved.action)) && (
           <Button
             variant="secondary"
             size="sm"

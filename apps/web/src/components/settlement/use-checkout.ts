@@ -21,10 +21,10 @@ import {
   saveAttempt,
   storageKey,
   type Attempt,
-  type BuyerOperation,
+  type Update,
   type Success,
 } from "@/lib/settlement/status";
-import { reviewAction, type ActionReview } from "@/lib/settlement/buyer";
+import { reviewAction, type ActionReview } from "@/lib/settlement/actions";
 import { explain } from "@/lib/settlement/errors";
 
 type Context = { session: Session; wallet: Wallet; review: Review };
@@ -128,11 +128,16 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
     }
   }
 
-  async function check(record: Attempt, session: Session, valid: () => boolean) {
+  async function check(
+    record: Attempt,
+    session: Session,
+    valid: () => boolean,
+    withBudget = false,
+  ) {
     if (!app) return;
     setBusy("Checking confirmations");
     for (let i = 0; i < 12 && valid(); i++) {
-      const confirmed = await reconcile(app, record, session, code);
+      const confirmed = await reconcile(app, record, session, code, withBudget);
       if (!valid()) return;
       if (confirmed) {
         const hash =
@@ -237,18 +242,20 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
       await check(submitted, session, valid);
     });
   }
-  function manage(operation?: BuyerOperation, approve = false) {
-    if (!app || result?.type !== "paid" || !code) return;
-    const { order } = result;
+  function manage(operation?: Update, approve = false, allocation?: ActionReview["id"]) {
+    if (!app || !result || result.type === "link") return;
+    const buyer = result.type === "paid";
+    const id = buyer ? result.order.orderId : result.campaign.campaignId;
+    const owner = buyer ? result.order.buyer : result.campaign.owner;
     void run(async (valid) => {
       const receipt = resumeAttempt(key);
-      requireMatch(receipt && receipt.confirmed && receipt.id === order.orderId && !receipt.action);
-      setBusy("Checking order");
+      requireMatch(receipt && receipt.confirmed && receipt.id === id && !receipt.action);
+      setBusy(buyer ? "Checking order" : "Checking budget");
       const wallet = browserWallet();
-      const session = await signIn(app, wallet, order.buyer);
+      const session = await signIn(app, wallet, owner);
       if (!valid()) return;
-      if (!operation) return check(receipt, session, valid);
-      const latest = await reviewAction(app, order, operation, session);
+      if (!operation) return check(receipt, session, valid, !buyer);
+      const latest = await reviewAction(app, result, operation, session, allocation);
       await assertWallet(wallet, session.address);
       if (!valid()) return;
       if (!approve) {
@@ -265,7 +272,11 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
         problem(new CheckoutIssue("FEE_CHANGED"));
         return;
       }
-      const next = { operation, id: latest.id };
+      const next = {
+        operation,
+        id: latest.id,
+        prior: buyer ? undefined : result.budget?.reclaimed,
+      };
       const record = { ...receipt, action: next };
       saveAttempt(key, record);
       setBusy("Waiting for your wallet");

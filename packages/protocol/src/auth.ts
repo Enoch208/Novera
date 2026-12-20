@@ -1,6 +1,6 @@
 import { getAddress, isAddress, isHex, zeroAddress, type Hex } from "viem";
 import { z } from "zod";
-import { metaEarthTestnetId } from "./chains";
+import { metaEarthTestnetId } from "./chains.ts";
 
 export const walletChallengeInput = z.strictObject({
   address: z

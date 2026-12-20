@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { createWalletAuth } from "../src/auth/sessions";
+import { createWalletAuth } from "../src/auth/sessions.ts";
 
 const origin = "https://shop.example";
 const buyer = privateKeyToAccount(generatePrivateKey());

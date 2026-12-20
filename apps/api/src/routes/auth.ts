@@ -3,8 +3,8 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { ZodError } from "zod";
-import { createWalletAuth, sessionLifetimeSeconds } from "../auth/sessions";
-import { AuthCapacityError } from "../auth/wallet";
+import { createWalletAuth, sessionLifetimeSeconds } from "../auth/sessions.ts";
+import { AuthCapacityError } from "../auth/wallet.ts";
 
 const cookie = "__Host-novera_session";
 const options = { path: "/", secure: true, httpOnly: true, sameSite: "Lax" } as const;

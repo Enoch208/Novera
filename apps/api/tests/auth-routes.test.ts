@@ -1,6 +1,6 @@
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAuthRoutes } from "../src/routes/auth";
+import { createAuthRoutes } from "../src/routes/auth.ts";
 
 const origin = "https://shop.example";
 const buyer = privateKeyToAccount(generatePrivateKey());

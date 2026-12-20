@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { walletChallengeInput, type WalletAccount } from "@novera/protocol";
-import { AuthCapacityError, createWalletChallenges } from "./wallet";
+import { AuthCapacityError, createWalletChallenges } from "./wallet.ts";
 
 export const sessionLifetimeSeconds = 86_400;
 const maxSessions = 4_096;

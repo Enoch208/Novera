@@ -1,9 +1,12 @@
 import type { Address, Hex } from "viem";
-import { action } from "../checkout/orders.ts";
+import { action, campaignActions, orderActions } from "../checkout/orders.ts";
 import { CheckoutError } from "../checkout/store.ts";
 import type { Snapshot } from "./sync.ts";
 
-type Activity = (campaign: Hex, height: bigint) => { optInOpens: number; optInStarts: number };
+type Activity = (
+  campaign: Hex,
+  height: bigint,
+) => { optInOpens: number; optInStarts: number } | null;
 
 export function merchantMetrics(sales: Snapshot["receipts"]) {
   const kept = sales.filter((o) => o.status === "finalized");
@@ -46,6 +49,8 @@ export function accountStatement(snapshot: Snapshot, wallet: Address, activity?:
     .map((c) => ({
       campaignId: c.campaignId,
       fundedAtBlock: String(c.fundedAtBlock),
+      funding: c.funding,
+      actions: campaignActions(wallet, contract, c.campaignId, c.closed, c.available),
       activity: activity?.(c.campaignId, height) ?? null,
       metrics: merchantMetrics(byCampaign.get(c.campaignId) ?? []),
       closed: c.closed,
@@ -84,6 +89,16 @@ export function accountStatement(snapshot: Snapshot, wallet: Address, activity?:
         pickupBy: r.payment.pickupBy,
         unlockAt: r.pickup?.unlockAt ?? null,
         rewardStatus,
+        payment: r.payment,
+        pickup: r.pickup,
+        resolution: r.resolution
+          ? {
+              block: r.resolution.block,
+              logIndex: r.resolution.logIndex,
+              transaction: r.resolution.transaction,
+            }
+          : null,
+        actions: orderActions(wallet, contract, r, timestamp),
       },
     ];
   });
@@ -91,6 +106,9 @@ export function accountStatement(snapshot: Snapshot, wallet: Address, activity?:
     .filter((c) => c.payee === wallet)
     .map((c) => ({
       sourceId: c.sourceId,
+      allocationId: c.allocationId,
+      issued: c.issued,
+      withdrawal: c.withdrawal,
       kind: ["buyerRefund", "saleProceeds", "referralReward", "budgetReclaim"][c.kind],
       amount: String(c.amount),
       withdrawn: c.withdrawn,

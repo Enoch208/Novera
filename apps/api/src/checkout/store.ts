@@ -202,6 +202,8 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       ).run(scope, id, visitor, event, height, new Date().toISOString());
     },
     activity(id: Hex, through: bigint) {
+      // A recovered campaign has no local analytics history.
+      if (!db.prepare("SELECT 1 FROM campaigns WHERE scope=? AND id=?").get(scope, id)) return null;
       const row = db
         .prepare(
           `SELECT count(*) FILTER(WHERE event='open') AS optInOpens,

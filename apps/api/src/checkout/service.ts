@@ -38,7 +38,7 @@ import {
 import type { PrivateKeyAccount } from "viem/accounts";
 import { simulate } from "./preflight.ts";
 import { reconcileTransaction } from "./receipts.ts";
-import { action, orderView } from "./orders.ts";
+import { action, campaignActions, orderView } from "./orders.ts";
 import type { ReadSnapshot } from "./chain.ts";
 import { CheckoutError, openCheckoutStore, type Offer } from "./store.ts";
 
@@ -637,9 +637,7 @@ export function createCheckout({
     const total = available + reserved + finalized + reclaimed;
     const intent = store.intent(campaignId, wallet, "fund");
     if (String(total) !== intent.value) throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
-    const actions = [];
-    if (!closed) actions.push(action(wallet, address, "close", campaignId));
-    else if (available > 0n) actions.push(action(wallet, address, "reclaimAvailable", campaignId));
+    const actions = campaignActions(wallet, address, campaignId, closed, available);
     return {
       ...offer,
       fundingReceipt,

@@ -663,6 +663,22 @@ await withAnvil(chain.id, async (port) => {
     type Statement = Awaited<ReturnType<NonNullable<Checkout["statement"]>>>;
     const report = await merchant.get<Statement>("me/settlement");
     assert.equal(report.campaigns.length, 2);
+    const refundStatement = await order.get<Statement>("me/settlement");
+    const buyerCredit = refundStatement.credits[0];
+    assert(buyerCredit && buyerCredit.kind === "buyerRefund");
+    assert.equal(buyerCredit.withdrawal?.transaction, refundPaid.transactionHash);
+    assert.equal(buyerCredit.withdrawn, buyerCredit.withdrawal.transaction);
+    assert.equal(buyerCredit.withdraw, null);
+    assert.equal(
+      buyerCredit.issued.transaction,
+      refundStatement.orders[0]?.resolution?.transaction,
+    );
+    assert.equal(refundStatement.orders[0]?.payment.transaction, payment.transactionHash);
+    assert.equal(refundStatement.campaigns.length, 0);
+    assert.equal(
+      report.credits.find((c) => c.kind === "budgetReclaim")?.issued.transaction,
+      reclaimed.transactionHash,
+    );
     const [coffee, tea] = report.campaigns;
     assert(coffee && tea);
     assert.deepEqual(coffee.activity, { optInOpens: 1, optInStarts: 1 });

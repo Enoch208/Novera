@@ -339,6 +339,27 @@ await withAnvil(chain.id, async (port) => {
     // A clean installation can derive exit rights from the verified ledger
     // without a tag key, identity lookup, or local checkout history.
     assert.equal(recovered.attempts(buyer.address).items.length, 0);
+    assert(recovered.statement);
+    const recoveredShop = await recovered.statement(other.address);
+    assert.equal(recoveredShop.campaigns[0]?.activity, null);
+    assert.deepEqual(
+      recoveredShop.campaigns[0].actions.map((a) => a.method),
+      ["close"],
+    );
+    assert(recoveredShop.orders.every((o) => o.actions.length === 0));
+    const recoveredOrder = (await recovered.statement(buyer.address)).orders.find(
+      (o) => o.orderId === cancelledId,
+    );
+    assert(recoveredOrder);
+    assert.deepEqual(
+      recoveredOrder.actions.map((a) => a.method),
+      ["confirmPickup", "cancel"],
+    );
+    assert.deepEqual(
+      recoveredOrder.actions[1]?.transaction,
+      (await recovered.preflight(buyer.address, "cancel", cancelledId)).transaction,
+    );
+    assert.equal((await recovered.statement(branch.address)).orders.length, 0);
     await assert.rejects(recovered.order(buyer.address, cancelledId), /ORDER_UNKNOWN/);
     await assert.rejects(recovered.preflight(branch.address, "close", c.id), /CAMPAIGN_UNKNOWN/);
     await assert.rejects(

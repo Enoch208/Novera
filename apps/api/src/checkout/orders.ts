@@ -1,5 +1,6 @@
 import {
   type SettlementAction,
+  type Receipt,
   checkoutAbi,
   metaEarthTestnetId,
   orderReceipt,
@@ -25,6 +26,40 @@ type Purchase = ReturnType<ReturnType<typeof openCheckoutStore>["purchase"]>;
 export function action(from: Address, to: Address, method: SettlementAction, id: Hex) {
   const data = encodeFunctionData({ abi: checkoutAbi, functionName: method, args: [id] });
   return { method, transaction: { chainId: metaEarthTestnetId, from, to, value: "0", data } };
+}
+
+export function campaignActions(
+  wallet: Address,
+  address: Address,
+  id: Hex,
+  closed: boolean,
+  available: bigint,
+) {
+  if (!closed) return [action(wallet, address, "close", id)];
+  return available > 0n ? [action(wallet, address, "reclaimAvailable", id)] : [];
+}
+
+export function orderActions(
+  wallet: Address,
+  address: Address,
+  receipt: Receipt,
+  timestamp: bigint,
+) {
+  const { orderId: id, buyer, seller } = receipt;
+  const actions: ReturnType<typeof action>[] = [];
+  const allow = (name: SettlementAction) => actions.push(action(wallet, address, name, id));
+  if (receipt.status === "paid") {
+    if (timestamp >= BigInt(receipt.payment.pickupBy)) allow("expirePickup");
+    else if (wallet === buyer) {
+      allow("confirmPickup");
+      allow("cancel");
+    }
+  }
+  if (receipt.status === "holding" && receipt.pickup) {
+    if (timestamp >= BigInt(receipt.pickup.unlockAt)) allow("finalize");
+    else if (wallet === seller) allow("refund");
+  }
+  return actions;
 }
 
 function consistent(ok: unknown): asserts ok {
@@ -132,20 +167,7 @@ export async function orderView(
       }),
     );
   }
-  const actions: ReturnType<typeof action>[] = [];
-  const allow = (name: SettlementAction, source = id) =>
-    actions.push(action(wallet, address, name, source));
-  if (receipt.status === "paid") {
-    if (timestamp >= purchase.pickupBy) allow("expirePickup");
-    else if (wallet === buyer) {
-      allow("confirmPickup");
-      allow("cancel");
-    }
-  }
-  if (receipt.status === "holding") {
-    if (timestamp >= purchase.unlockAt) allow("finalize");
-    else if (wallet === seller) allow("refund");
-  }
+  const actions = orderActions(wallet, address, receipt, timestamp);
   for (const credit of receipt.credits) {
     const [payee, , amount] = await client.readContract({
       ...at,
@@ -157,7 +179,8 @@ export async function orderView(
         ? payee === zeroAddress && amount === 0n
         : payee === credit.payee && amount === BigInt(credit.amount),
     );
-    if (!credit.withdrawn && credit.payee === wallet) allow("withdraw", credit.allocationId);
+    if (!credit.withdrawn && credit.payee === wallet)
+      actions.push(action(wallet, address, "withdraw", credit.allocationId));
   }
   consistent((await client.getBlock({ blockNumber })).hash === blockHash);
   return { ...checked, ...receipt, confirmations: proof.confirmations, actions };

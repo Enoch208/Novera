@@ -6,7 +6,11 @@ export const events = [
   ...parseAbi(["event CampaignEnded(bytes32 indexed campaignId, address indexed actor)"]),
 ] as const;
 export type Mined = Log<bigint, number, false>;
+function reference({ blockNumber, transactionHash, logIndex }: Mined) {
+  return { block: String(blockNumber), transaction: transactionHash, logIndex };
+}
 type Campaign = {
+  funding: ReturnType<typeof reference>;
   campaignId: Hex;
   owner: Address;
   termsHash: Hex;
@@ -19,6 +23,8 @@ type Campaign = {
   closed: boolean;
 };
 type Credit = {
+  issued: ReturnType<typeof reference>;
+  withdrawal: ReturnType<typeof reference> | null;
   allocationId: Hex;
   sourceId: Hex;
   payee: Address;
@@ -91,6 +97,7 @@ export function project(address: Address, logs: Mined[]) {
           owner,
           termsHash,
           fundedAtBlock: log.blockNumber,
+          funding: reference(log),
           deposit,
           available: deposit,
           reserved: 0n,
@@ -121,7 +128,12 @@ export function project(address: Address, logs: Mined[]) {
       case "CreditIssued": {
         const { allocationId, kind, sourceId, amount, payee } = event.args;
         invariant(!credits.has(allocationId) && kind <= 3 && amount > 0n);
-        credits.set(allocationId, { ...event.args, withdrawn: null });
+        credits.set(allocationId, {
+          ...event.args,
+          issued: reference(log),
+          withdrawal: null,
+          withdrawn: null,
+        });
         creditLiability += amount;
         if (kind === 3) {
           const campaign = campaigns.get(sourceId);
@@ -141,6 +153,7 @@ export function project(address: Address, logs: Mined[]) {
             credit.amount === amount,
         );
         credit.withdrawn = log.transactionHash;
+        credit.withdrawal = reference(log);
         creditLiability -= amount;
         if (kind !== 3) append(credit.sourceId, log);
         break;

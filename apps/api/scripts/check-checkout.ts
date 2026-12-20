@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { serve } from "@hono/node-server";
+import { eligibilityMode, metaEarthTestnetId, orderReceipt } from "@novera/protocol";
+import {
+  createTestClient,
+  defineChain,
+  http,
+  publicActions,
+  walletActions,
+  type Abi,
+  type Hex,
+} from "viem";
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { foundry } from "viem/chains";
+import { withAnvil } from "../../../scripts/anvil.ts";
+import { createApi } from "../src/app.ts";
+import { settlementReader } from "../src/checkout/chain.ts";
+import { createCheckout } from "../src/checkout/service.ts";
+
+// The API checks the network ID on every write. Run that same configuration on an
+// isolated process with no upstream chain, externally configured keys or funding.
+const chain = defineChain({ ...foundry, id: metaEarthTestnetId, name: "Local Anvil" });
+const origin = "https://shop.example";
+const account = () => privateKeyToAccount(generatePrivateKey());
+const artifact = new URL(
+  "../../../packages/contracts/out/NoveraSettlement.sol/NoveraSettlement.json",
+  import.meta.url,
+);
+const { abi, bytecode } = JSON.parse(await readFile(artifact, "utf8")) as {
+  abi: Abi;
+  bytecode: { object: Hex };
+};
+type Checkout = ReturnType<typeof createCheckout>;
+type Funding = Awaited<ReturnType<Checkout["prepare"]>>;
+type Link = Awaited<ReturnType<Checkout["enroll"]>>;
+type Quote = Awaited<ReturnType<Checkout["quote"]>>;
+
+async function login(base: string, wallet: PrivateKeyAccount) {
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    fetch(base + "/api/" + path, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    });
+  const identity = { address: wallet.address, chainId: chain.id };
+  const challenge = await post("auth/challenge", identity);
+  assert.equal(challenge.status, 200);
+  const { nonce, message } = (await challenge.json()) as { nonce: string; message: string };
+  const verified = await post("auth/verify", {
+    ...identity,
+    nonce,
+    signature: await wallet.signMessage({ message }),
+  });
+  assert.equal(verified.status, 200);
+  const cookie = verified.headers.get("set-cookie")?.split(";")[0];
+  assert(cookie);
+  const { csrfToken } = (await verified.json()) as { csrfToken: string };
+  return async <T>(path: string, key: string, body: unknown, status = 200): Promise<T> => {
+    const response = await post(path, body, {
+      cookie,
+      "x-csrf-token": csrfToken,
+      "idempotency-key": key,
+    });
+    const result = await response.json();
+    assert.equal(
+      response.status,
+      status,
+      path + " returned " + response.status + " " + JSON.stringify(result),
+    );
+    return result as T;
+  };
+}
+
+await withAnvil(chain.id, async (port) => {
+  const transport = http("http://127.0.0.1:" + port, { retryCount: 0, timeout: 5000 });
+  const client = createTestClient({
+    chain,
+    mode: "anvil",
+    transport,
+    cacheTime: 0,
+    pollingInterval: 50,
+  })
+    .extend(publicActions)
+    .extend(walletActions);
+  const signer = account();
+  const owner = account();
+  const buyer = account();
+  const referrer = account();
+  const alternative = account();
+  for (const wallet of [owner, buyer]) {
+    await client.setBalance({ address: wallet.address, value: 10n ** 20n });
+  }
+  async function mined(hash: Hex) {
+    const result = await client.waitForTransactionReceipt({ hash, timeout: 10_000 });
+    assert.equal(result.status, "success");
+    return result;
+  }
+  const deployment = await mined(
+    await client.deployContract({
+      account: owner,
+      abi,
+      bytecode: bytecode.object,
+      args: [signer.address, eligibilityMode.wallet],
+    }),
+  );
+  const address = deployment.contractAddress;
+  assert(address);
+  await assert.rejects(
+    settlementReader(transport, address, buyer.address)(),
+    /SETTLEMENT_MISMATCH/,
+  );
+  const checkout = createCheckout({
+    webOrigin: origin,
+    address,
+    signer,
+    path: ":memory:",
+    read: settlementReader(transport, address, signer.address),
+  });
+  const app = createApi(origin, checkout);
+  const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
+  try {
+    await once(server, "listening");
+    const bound = server.address();
+    assert(bound && typeof bound !== "string");
+    const base = "http://127.0.0.1:" + bound.port;
+    const merchant = await login(base, owner);
+    const recommend = await login(base, referrer);
+    const other = await login(base, alternative);
+    const order = await login(base, buyer);
+
+    async function submit(wallet: PrivateKeyAccount, tx: Funding["transaction"]) {
+      assert.equal(tx.chainId, chain.id);
+      assert.equal(tx.from, wallet.address);
+      assert.equal(tx.to, address);
+      await mined(
+        await client.sendTransaction({
+          account: wallet,
+          to: tx.to,
+          value: BigInt(tx.value),
+          data: tx.data,
+        }),
+      );
+    }
+    const endsAt = String((await client.getBlock()).timestamp + 3600n);
+    async function campaign(item: string, enroll: typeof recommend) {
+      const body = {
+        item,
+        price: "20",
+        reward: "2",
+        slots: "5",
+        endsAt,
+        pickupSeconds: 300,
+        holdSeconds: 5,
+      };
+      const draft = await merchant<Funding>("campaigns/prepare", "prepare-" + item, body);
+      const route = "campaigns/" + draft.terms.campaignId + "/links";
+      const refused = await enroll(route, "enroll-" + item, {}, 409);
+      assert.deepEqual(refused, { error: "AWAITING_FUNDING" });
+      await submit(owner, draft.transaction);
+      const link = await enroll<Link>(route, "enroll-" + item, {});
+      const response = await fetch(base + new URL(link.url).pathname, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      assert.equal(response.status, 200);
+      const preview = (await response.json()) as Awaited<ReturnType<Checkout["resolve"]>>;
+      assert.equal(preview.item, item);
+      assert.equal(preview.termsHash, draft.permit.termsHash);
+      assert.equal(preview.available, true);
+      return { code: link.code, termsHash: preview.termsHash };
+    }
+    const a = await campaign("Coffee", recommend);
+    const b = await campaign("Tea", other);
+    const first = await order<Quote>("orders/quote", "quote-first", a);
+    assert.equal(first.permit.referrer, referrer.address);
+    await submit(buyer, first.transaction);
+    assert.deepEqual(await order("orders/quote", "quote-first", a), first);
+    assert.deepEqual(await order("orders/quote", "quote-second", b, 409), {
+      error: "REWARD_PENDING",
+    });
+
+    const act = async (wallet: PrivateKeyAccount, functionName: string, orderId: Hex) =>
+      mined(
+        await client.writeContract({
+          account: wallet,
+          abi,
+          address,
+          functionName,
+          args: [orderId],
+        }),
+      );
+    await act(buyer, "confirmPickup", first.permit.orderId);
+    await act(owner, "refund", first.permit.orderId);
+    const second = await order<Quote>("orders/quote", "quote-second", b);
+    assert.equal(second.permit.referrer, alternative.address);
+    await submit(buyer, second.transaction);
+    await act(buyer, "confirmPickup", second.permit.orderId);
+    await client.increaseTime({ seconds: 5 });
+    await client.mine({ blocks: 1 });
+    await act(buyer, "finalize", second.permit.orderId);
+    assert.deepEqual(await order("orders/quote", "quote-repeat", a, 409), {
+      error: "REWARD_ALREADY_EARNED",
+    });
+    const logs = await client.getLogs({
+      address,
+      fromBlock: deployment.blockNumber,
+      toBlock: "latest",
+    });
+    const refunded = orderReceipt(chain.id, address, first.permit.orderId, logs);
+    const finalized = orderReceipt(chain.id, address, second.permit.orderId, logs);
+    assert.equal(refunded?.status, "refunded");
+    assert.equal(finalized?.status, "finalized");
+    assert.equal(finalized.credits[1]?.payee, alternative.address);
+    assert.equal(finalized.credits[1]?.amount, "2");
+    assert.equal(finalized.credits[1]?.withdrawn, null);
+    console.log(
+      JSON.stringify({
+        network: "local-anvil",
+        fundedCampaigns: 2,
+        orders: [refunded.status, finalized.status],
+        repeat: "REWARD_ALREADY_EARNED",
+      }),
+    );
+  } finally {
+    server.close();
+    await once(server, "close");
+    checkout.close();
+  }
+});

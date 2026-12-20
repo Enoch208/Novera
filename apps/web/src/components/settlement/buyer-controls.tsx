@@ -9,10 +9,12 @@ import type { useCheckout } from "./use-checkout";
 
 import { ActionReview, operations } from "./action-review";
 export function BuyerControls({
+  available,
   stale,
   order,
   flow,
 }: {
+  available: boolean;
   stale: boolean;
   order: BuyerOrder;
   flow: ReturnType<typeof useCheckout>;
@@ -78,17 +80,23 @@ export function BuyerControls({
                 {operations[method][0]}
               </Button>
             ))}
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={!!busy}
-            loadingLabel={busy}
-            onClick={() => {
-              manage();
-            }}
-          >
-            Refresh order
-          </Button>
+          {refund?.withdrawn && available ? (
+            <Button size="sm" variant="secondary" disabled={!!busy} onClick={flow.reviewAgain}>
+              Review offer again
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={!!busy}
+              loadingLabel={busy}
+              onClick={() => {
+                manage();
+              }}
+            >
+              Refresh order
+            </Button>
+          )}
         </div>
       )}
     </div>

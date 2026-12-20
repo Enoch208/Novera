@@ -30,15 +30,20 @@ export function CheckoutPanel({
   const merchant = kind === "fund";
   const panel = useRef<HTMLElement>(null);
   const review = saved ? undefined : context?.review;
+  const repeat =
+    kind === "pay" && !saved && (issue === "REWARD_PENDING" || issue === "REWARD_ALREADY_EARNED");
+  const handoff = issue === "NO_WALLET" && !saved && kind !== "fund";
   const stage =
-    result?.type === "funded" && result.budget
-      ? "budget"
-      : (result?.type ?? (saved ? "saved" : review ? "review" : "start"));
+    repeat || handoff
+      ? "recovery"
+      : result?.type === "funded" && result.budget
+        ? "budget"
+        : (result?.type ?? (saved ? "saved" : review ? "review" : "start"));
   useLayoutEffect(() => {
     const node = panel.current;
     if (!node || stage === "start" || stage === "budget") return;
     node.focus({ preventScroll: true });
-    if (stage === "review") {
+    if (stage === "review" || stage === "recovery") {
       node.scrollIntoView({ block: "nearest", behavior: "instant" });
     } else {
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -49,7 +54,9 @@ export function CheckoutPanel({
       <section ref={panel} tabIndex={-1} className="space-y-4 outline-none">
         <Outcome stale={stale} result={result} origin={app.origin} />
         {result.type === "funded" && <MerchantBudget flow={flow} budget={result.budget} />}
-        {result.type === "paid" && <BuyerControls stale={stale} order={result.order} flow={flow} />}
+        {result.type === "paid" && (
+          <BuyerControls available={available} stale={stale} order={result.order} flow={flow} />
+        )}
         {!flow.busy && !flow.action && result.type !== "funded" && (
           <PageLink
             href={result.type === "paid" ? routeTo.order(result.order.orderId) : routes.rewards}
@@ -60,6 +67,52 @@ export function CheckoutPanel({
       </section>
     );
   if (!available && !saved) return null;
+  if (repeat || handoff)
+    return (
+      <section
+        ref={panel}
+        tabIndex={-1}
+        className="bg-soft scroll-mt-24 space-y-3 rounded-xl p-4 text-sm outline-none"
+      >
+        {repeat ? (
+          <>
+            <p role="status" className="font-medium">
+              {message}
+            </p>
+            <p className="text-body">
+              No new payment was requested.
+              {app.mode === "meId" && " Use the wallet that paid to see the original order."}
+            </p>
+            <PageLink href={routes.orders}>View your orders</PageLink>
+          </>
+        ) : (
+          <>
+            <p role="status" className="font-medium">
+              Open in your wallet browser
+            </p>
+            <p className="text-body">
+              Copy this link and paste it into the browser in your wallet app. You can review the
+              same offer there.
+            </p>
+            <CopyField
+              value={app.origin + window.location.pathname}
+              label="Copy page link"
+              copiedMessage="Link copied"
+              mono={false}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={!!busy}
+              loadingLabel={busy}
+              onClick={flow.begin}
+            >
+              Try again
+            </Button>
+          </>
+        )}
+      </section>
+    );
   const submitted = saved?.action ? saved.action.hash : saved?.hash;
   const label =
     issue === "WRONG_CHAIN"
@@ -161,7 +214,7 @@ export function CheckoutPanel({
       )}
       {issue === "NO_WALLET" && (
         <CopyField
-          value={location.href}
+          value={app.origin + window.location.pathname}
           label="Copy page link"
           copiedMessage="Link copied"
           mono={false}

@@ -27,6 +27,10 @@ export function OfferView({
   const buyer = code !== undefined;
   const flow = useCheckout(app, buyer ? { kind: "pay", offer, code } : { kind: "enroll", offer });
   const policy = app.mode === "meId" ? "ME ID" : "wallet";
+  const recovery =
+    !flow.saved &&
+    (flow.issue === "NO_WALLET" ||
+      (buyer && ["REWARD_PENDING", "REWARD_ALREADY_EARNED"].includes(flow.issue)));
   const completed = flow.result?.type === "paid";
   const title = buyer
     ? completed
@@ -63,13 +67,14 @@ export function OfferView({
             </strong>
           )}
         </div>
-        {offer.pickupNote && (
+        {!recovery && offer.pickupNote && (
           <p className="text-body [overflow-wrap:anywhere]">
             <span className="text-ink font-medium">Pickup · </span>
             {offer.pickupNote}
           </p>
         )}
         {!flow.result &&
+          !recovery &&
           !flow.saved &&
           (offer.available ? (
             <div className="space-y-3">

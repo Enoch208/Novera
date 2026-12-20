@@ -29,7 +29,7 @@ import {
   type Update,
   type Success,
 } from "@/lib/settlement/status";
-import { reviewAction, type ActionReview } from "@/lib/settlement/actions";
+import { refundCredit, reviewAction, type ActionReview } from "@/lib/settlement/actions";
 import { explain } from "@/lib/settlement/errors";
 
 type Context = { session: Session; wallet: Wallet; review: Review };
@@ -355,6 +355,34 @@ export function useCheckout(
     setMessage("");
     setIssue("");
   }
+  // Start at the public terms again. Keep the old order in the wallet's
+  // history and never clear an unresolved or different submission.
+  function reviewAgain() {
+    if (
+      intent?.kind !== "pay" ||
+      result?.type !== "paid" ||
+      guard.current ||
+      action ||
+      !refundCredit(result.order)?.withdrawn
+    )
+      return;
+    const record = resumeAttempt(key);
+    if (
+      record &&
+      (record.operation !== "pay" ||
+        !record.confirmed ||
+        record.action ||
+        record.id !== result.order.orderId ||
+        record.hash !== result.order.payment.transaction ||
+        record.wallet !== result.order.buyer ||
+        record.contract !== result.order.contract)
+    ) {
+      problem(new CheckoutIssue("TRANSACTION_MISMATCH"));
+      return;
+    }
+    clearAttempt(key);
+    window.location.replace("/r/" + encodeURIComponent(intent.code));
+  }
   function reset() {
     if (result?.type === "funded" || saved?.confirmed) clearAttempt(key);
     generation.current++;
@@ -383,6 +411,7 @@ export function useCheckout(
     manage,
     action,
     dismissAction,
+    reviewAgain,
     context,
     saved,
     result,

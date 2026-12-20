@@ -31,6 +31,7 @@ import { createApi } from "../src/app.ts";
 import { createCheckout } from "../src/checkout/service.ts";
 import { settlementReader } from "../src/checkout/chain.ts";
 import { identityPolicy } from "../src/identity/policy.ts";
+import { reconcile } from "../src/ledger/sync.ts";
 import { withProductionWeb } from "./browser/production.ts";
 
 const artifact = new URL(
@@ -78,7 +79,7 @@ for (const mode of ["wallet", "meId"] as const)
       bytecode: bytecode.object,
       args: [signer.address, policy],
     });
-    const { contractAddress } = await rpc.waitForTransactionReceipt({
+    const { contractAddress, blockNumber } = await rpc.waitForTransactionReceipt({
       hash: deploy,
       timeout: 10000,
     });
@@ -112,6 +113,20 @@ for (const mode of ["wallet", "meId"] as const)
           webOrigin: origin,
           quantum: evmUnitsPerUmec,
           confirmations: 2,
+          ledger: () =>
+            reconcile({
+              pin: {
+                contract: address,
+                signer: signer.address,
+                codeHash: pin.codeHash,
+                deployment: deploy,
+                deploymentBlock: String(blockNumber),
+              },
+              transport,
+              path: ":memory:",
+              confirmations: 2,
+              expectedMode: policy,
+            }),
           read: settlementReader(transport, address, signer.address, policy, pin),
           ...(mode === "meId" ? { identity } : {}),
         });
@@ -141,6 +156,8 @@ for (const mode of ["wallet", "meId"] as const)
               | "finalize"
               | "cancel"
               | "withdraw"
+              | "close"
+              | "reclaimAvailable"
               | undefined;
             let prompts = 0;
             // Only the disposable account assigned to this context may authorize
@@ -279,6 +296,33 @@ for (const mode of ["wallet", "meId"] as const)
           assert.equal(shop.count(), 1);
           assert.equal(referrer.count(), 0);
           assert.equal(customer.count(), 2);
+          await shop.click("Review budget");
+          await shop.wait("Reserved");
+          const balance = async (label: string, expected: string) => {
+            const row = shop.page.locator("dl > div").filter({ hasText: label });
+            assert.equal(await row.locator("dd").innerText(), expected + " umec");
+          };
+          await balance("Available", "8");
+          await balance("Reserved", "2");
+          await shop.click("Close offer");
+          await shop.wait("Approve closure");
+          assert.equal(shop.count(), 1);
+          shop.approve("close");
+          await shop.click("Approve closure");
+          await shop.wait("Offer closed");
+          await shop.click("Reclaim 8 umec");
+          await shop.wait("Approve reclaim");
+          shop.approve("reclaimAvailable");
+          await shop.click("Approve reclaim");
+          await shop.wait("Reclaimed budget");
+          await balance("Reclaimed", "8");
+          await balance("Reserved", "2");
+          await shop.click("Withdraw 8 umec");
+          await shop.wait("Approve withdrawal");
+          shop.approve("withdraw");
+          await shop.click("Approve withdrawal");
+          await shop.page.getByRole("button", { name: "Copy withdrawal" }).waitFor();
+          assert.equal(await rpc.getBalance({ address }), 22n * evmUnitsPerUmec);
           if (mode === "wallet") {
             await customer.click("Cancel order");
             await customer.wait("Approve cancellation");
@@ -286,13 +330,13 @@ for (const mode of ["wallet", "meId"] as const)
             customer.approve("cancel");
             await customer.click("Approve cancellation");
             await customer.wait("Refund credit");
-            assert.equal(await rpc.getBalance({ address }), 30n * evmUnitsPerUmec);
+            assert.equal(await rpc.getBalance({ address }), 22n * evmUnitsPerUmec);
             await customer.click("Withdraw refund");
             await customer.wait("Approve withdrawal");
             customer.approve("withdraw");
             await customer.click("Approve withdrawal");
             await customer.wait("Refund withdrawn");
-            assert.equal(await rpc.getBalance({ address }), 10n * evmUnitsPerUmec);
+            assert.equal(await rpc.getBalance({ address }), 2n * evmUnitsPerUmec);
           } else {
             await customer.click("Confirm pickup");
             await customer.wait("I received my item");
@@ -309,6 +353,13 @@ for (const mode of ["wallet", "meId"] as const)
             await customer.click("Approve settlement");
             await customer.wait("Sale finalized");
           }
+          await shop.click("Refresh budget");
+          if (mode === "wallet") await shop.wait("Reclaim 2 umec");
+          else await shop.wait("Sale proceeds");
+          await balance("Reserved", "0");
+          await balance("Available", mode === "wallet" ? "2" : "0");
+          await balance("Earned by referrers", mode === "wallet" ? "0" : "2");
+          assert.equal(shop.count(), 4);
           assert.equal(customer.count(), 4);
           assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 3);
           assert.deepEqual(errors, []);
@@ -322,6 +373,7 @@ for (const mode of ["wallet", "meId"] as const)
               declined: true,
               recovered: true,
               payments: 1,
+              protectedReserve: true,
               result: mode === "wallet" ? "refund withdrawn" : "sale finalized",
             }) + "\n",
           );

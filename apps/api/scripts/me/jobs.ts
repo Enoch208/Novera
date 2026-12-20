@@ -1,6 +1,14 @@
 import { DatabaseSync } from "node:sqlite";
 import { checkoutAbi, settlementEvents } from "@novera/protocol";
-import { encodeFunctionData, isAddressEqual, parseEventLogs, type Address, type Hex } from "viem";
+import { verifiedEventBlock } from "../../src/ledger/calls.ts";
+import { uniqueLogs } from "../../src/ledger/project.ts";
+import {
+  TransactionNotFoundError,
+  encodeFunctionData,
+  parseEventLogs,
+  type Address,
+  type Hex,
+} from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { check, head, type Client } from "./network.ts";
 import { journal, submit } from "./submit.ts";
@@ -49,23 +57,55 @@ export async function finalizeDue(settings: Settings, ids: Hex[]) {
         continue;
       }
       const row = db.prepare("SELECT * FROM finalizations WHERE scope=? AND id=?").get(scope, id);
+      if (row && (Number(row.attempts) >= 4 || BigInt(String(row.next)) > block.timestamp)) {
+        result.deferred++;
+        continue;
+      }
+      const [latest, pending] = await Promise.all([
+        client.getTransactionCount({ address: account.address, blockNumber: block.number }),
+        client.getTransactionCount({ address: account.address, blockTag: "pending" }),
+      ]);
+      const nonce = row?.nonce == null ? latest : Number(row.nonce);
+      const entry = state.find(nonce);
+      // A rollback can restore an order that was already finalized. Only
+      // replay the exact journaled call when its nonce is free again.
       if (
-        row &&
-        (row.hash || Number(row.attempts) >= 4 || BigInt(String(row.next)) > block.timestamp)
+        latest !== nonce ||
+        pending !== nonce ||
+        (entry && !row) ||
+        (row?.hash != null && row.hash !== entry?.hash)
       ) {
         result.deferred++;
         continue;
       }
-      const latest = await client.getTransactionCount({ address: account.address });
-      const nonce = row?.nonce == null ? latest : Number(row.nonce);
+      if (entry) {
+        const known = await client.getTransaction({ hash: entry.hash }).catch((error: unknown) => {
+          if (!(error instanceof TransactionNotFoundError)) throw error;
+        });
+        if (known) {
+          result.deferred++;
+          continue;
+        }
+      }
+      if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash) {
+        result.deferred++;
+        continue;
+      }
       const attempts = Number(row?.attempts ?? 0);
       const reserved = db
         .prepare(
           `INSERT INTO finalizations VALUES(?,?,1,?,?,NULL)
         ON CONFLICT(scope,id) DO UPDATE SET attempts=attempts+1,next=excluded.next,nonce=excluded.nonce
-        WHERE attempts=? AND hash IS NULL`,
+        WHERE attempts=? AND hash IS ?`,
         )
-        .run(scope, id, block.timestamp + BigInt(30 * 2 ** attempts), nonce, attempts);
+        .run(
+          scope,
+          id,
+          block.timestamp + BigInt(30 * 2 ** attempts),
+          nonce,
+          attempts,
+          row?.hash ?? null,
+        );
       if (!reserved.changes) {
         result.deferred++;
         continue;
@@ -81,10 +121,12 @@ export async function finalizeDue(settings: Settings, ids: Hex[]) {
           maxGasPrice,
           checkpoint,
         );
+        const logs = uniqueLogs(contract, receipt.logs);
+        await verifiedEventBlock(client, contract, logs, "contract");
         const events = parseEventLogs({
           abi: settlementEvents,
           eventName: "OrderResolved",
-          logs: receipt.logs.filter((l) => isAddressEqual(l.address, contract) && !l.removed),
+          logs,
         });
         check(
           events.length === 1 &&

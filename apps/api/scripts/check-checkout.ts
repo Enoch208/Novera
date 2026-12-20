@@ -6,6 +6,7 @@ import { finalizeDue } from "./me/jobs.ts";
 import { connect } from "./me/network.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mock } from "node:test";
 import { readFile } from "node:fs/promises";
 import { serve } from "@hono/node-server";
 import { eligibilityMode, metaEarthTestnetId, orderReceipt } from "@novera/protocol";
@@ -570,11 +571,42 @@ await withAnvil(chain.id, async (port) => {
     await client.increaseTime({ seconds: 5 });
     await client.mine({ blocks: 1 });
     const mature = await client.snapshot();
+    const beforeKeeper = await client.snapshot();
     try {
       assert.equal((await finalizeDue(options, [...due, ...due])).sent, 1);
       assert.equal((await finalizeDue(options, due)).skipped, 1);
       assert.equal((await order.get<Order>(secondPath)).status, "finalized");
       assert.equal(await client.getTransactionCount({ address: keeper.address }), 1);
+      const original = await order.get<Order>(secondPath);
+      assert("resolution" in original && original.resolution);
+      const orphan = original.resolution.transaction;
+      const retryAt = (await client.getBlock()).timestamp + 31n;
+      await client.revert({ id: beforeKeeper });
+      assert.equal((await order.get<Order>(secondPath)).status, "holding");
+      assert.equal((await finalizeDue(options, due)).deferred, 1);
+
+      mock.timers.enable({ apis: ["Date"], now: Number(retryAt) * 1000 });
+      try {
+        await client.setNextBlockTimestamp({ timestamp: retryAt });
+        await client.mine({ blocks: 1 });
+        // If a replacement used this nonce, never choose a fresh one.
+        const competing = await client.snapshot();
+        await mined(
+          await client.sendTransaction({ account: keeper, to: owner.address, value: 1n }),
+        );
+        assert.equal((await finalizeDue(options, due)).deferred, 1);
+        assert.equal(await client.getTransactionCount({ address: keeper.address }), 1);
+        await client.revert({ id: competing });
+        assert.equal((await finalizeDue(options, due)).sent, 1);
+        const recovered = await order.get<Order>(secondPath);
+        assert("resolution" in recovered && recovered.resolution);
+        assert.equal(recovered.resolution.transaction, orphan);
+        assert.equal(recovered.credits.length, 2);
+        assert.equal((await finalizeDue(options, due)).skipped, 1);
+        assert.equal(await client.getTransactionCount({ address: keeper.address }), 1);
+      } finally {
+        mock.timers.reset();
+      }
     } finally {
       await client.revert({ id: mature });
       await rm(dir, { recursive: true, force: true });

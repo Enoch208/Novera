@@ -15,6 +15,11 @@ export const operations = {
     "Approve reclaim",
     "Only the available balance becomes a credit. You can withdraw it separately. A later refund may free more funds.",
   ],
+  refund: [
+    "Refund buyer",
+    "Approve full refund",
+    "The full order price becomes a buyer credit. The reserved reward returns to your offer.",
+  ],
   confirmPickup: [
     "Confirm pickup",
     "I received my item",
@@ -57,18 +62,29 @@ export function ActionReview({ flow }: { flow: ReturnType<typeof useCheckout> })
     result?.type === "funded" && action.operation === "withdraw"
       ? result.budget?.credits.find((c) => c.allocationId === action.id)
       : null;
-  const copy = credit
-    ? ([
-        "Withdraw credit",
-        "Approve withdrawal",
-        "Send " + money(credit.amount) + " to the wallet that funded this offer.",
-      ] as const)
-    : operations[action.operation];
+  const payout =
+    action.operation === "withdraw" && result?.type === "paid"
+      ? result.order.credits.find((c) => c.allocationId === action.id)
+      : null;
+  const copy =
+    payout && payout.kind !== "buyerRefund"
+      ? ([
+          "Withdraw credit",
+          "Approve withdrawal",
+          "Send " + money(payout.amount) + " to your connected wallet.",
+        ] as const)
+      : credit
+        ? ([
+            "Withdraw credit",
+            "Approve withdrawal",
+            "Send " + money(credit.amount) + " to the wallet that funded this offer.",
+          ] as const)
+        : operations[action.operation];
   return (
     <div
       ref={panel}
       tabIndex={-1}
-      className="bg-soft scroll-mt-24 scroll-mb-6 space-y-3 rounded-xl p-4 outline-none"
+      className="bg-soft scroll-mt-24 scroll-mb-24 lg:scroll-mb-6 space-y-3 rounded-xl p-4 outline-none"
     >
       <h3 className="font-medium">{copy[0]}</h3>
       <p className="text-body text-sm">{copy[2]}</p>

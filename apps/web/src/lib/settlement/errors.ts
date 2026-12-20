@@ -1,6 +1,12 @@
 import { CheckoutIssue, rejected } from "./wallet";
 
 const messages: Record<string, string> = {
+  ORDER_CONFIRMING: "This order hasn’t reached the required confirmations. Check again shortly.",
+  ORDER_UNKNOWN: "This order is unavailable for the connected wallet.",
+  CAMPAIGN_UNKNOWN: "This offer is unavailable for the connected wallet.",
+  PICKUP_NOT_OPEN: "The pickup window has closed. Refresh to check the order.",
+  LEDGER_UNAVAILABLE: "We couldn’t verify your balances. Try again shortly.",
+  CHAIN_UNAVAILABLE: "ME Hub is unavailable. Try again shortly.",
   NO_WALLET:
     "Open this page in a browser with an EVM wallet. Copy the link to continue on another device.",
   WRONG_CHAIN: "Switch your wallet to ME Hub testnet (chain 400), then try again.",

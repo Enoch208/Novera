@@ -16,6 +16,8 @@ import {
 } from "@/lib/settlement/wallet";
 import { prepare, enroll, preflight, requireMatch, type Review } from "@/lib/settlement/payment";
 import {
+  confirmedRecord,
+  type Position,
   clearAttempt,
   reconcile,
   resumeAttempt,
@@ -31,17 +33,33 @@ import { explain } from "@/lib/settlement/errors";
 type Context = { session: Session; wallet: Wallet; review: Review };
 type Result = Success | { type: "link"; url: string };
 const subscribe = () => () => undefined;
-export function useCheckout(app: Deployment | null, intent: Intent | null) {
+export function useCheckout(
+  app: Deployment | null,
+  intent: Intent | null,
+  existing?: { session: Session; position: Position; initial: Success },
+) {
   const hub = useHub();
   const code = intent?.kind === "pay" ? intent.code : undefined;
-  const key = app ? storageKey(app, code) : "";
+  const key = app
+    ? existing
+      ? storageKey(app) +
+        ":" +
+        existing.session.address +
+        ":" +
+        existing.position.operation +
+        ":" +
+        existing.position.id
+      : storageKey(app, code)
+    : "";
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
   const [pending, setPending] = useState<Attempt | null>(null);
-  const [result, setResult] = useState<Result>();
+  const [result, setResult] = useState<Result | undefined>(() =>
+    existing && !resumeAttempt(key)?.action ? existing.initial : undefined,
+  );
   const [context, setContext] = useState<Context>();
   const [action, setAction] = useState<ActionReview>();
   const [message, setMessage] = useState("");
@@ -113,7 +131,10 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
       }
       if (error instanceof CheckoutIssue && error.message === "ACTION_REVERTED") {
         const receipt = resumeAttempt(key);
-        if (receipt?.action) saveAttempt(key, { ...receipt, action: undefined });
+        if (existing) {
+          clearAttempt(key);
+          setResult(existing.initial);
+        } else if (receipt?.action) saveAttempt(key, { ...receipt, action: undefined });
         setPending(null);
       }
       if (!rejected(error)) {
@@ -139,14 +160,15 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
     if (!app) return;
     setBusy("Checking confirmations");
     for (let i = 0; i < 12 && valid(); i++) {
-      const confirmed = await reconcile(app, record, session, code, withBudget);
+      const confirmed = await reconcile(app, record, session, code, withBudget, existing?.position);
       if (!valid()) return;
       if (confirmed) {
         const hash =
           confirmed.type === "funded"
             ? confirmed.campaign.fundingReceipt.transaction
             : confirmed.order.payment.transaction;
-        saveAttempt(key, { ...record, hash, confirmed: true, action: undefined });
+        if (existing) clearAttempt(key);
+        else saveAttempt(key, { ...record, hash, confirmed: true, action: undefined });
         setAction(undefined);
         setPending(null);
         setResult(confirmed);
@@ -249,9 +271,10 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
     if (!app || !result || result.type === "link") return;
     const buyer = result.type === "paid";
     const id = buyer ? result.order.orderId : result.campaign.campaignId;
-    const owner = buyer ? result.order.buyer : result.campaign.owner;
+    const owner = existing?.session.address ?? (buyer ? result.order.buyer : result.campaign.owner);
     void run(async (valid) => {
-      const receipt = resumeAttempt(key);
+      const receipt =
+        resumeAttempt(key) ?? (existing ? confirmedRecord(result, app, existing.session) : null);
       requireMatch(receipt && receipt.confirmed && receipt.id === id && !receipt.action);
       setBusy(buyer ? "Checking order" : "Checking budget");
       const wallet = browserWallet();
@@ -287,8 +310,10 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
       try {
         sent = hash.parse(await send(wallet, latest.preview.transaction));
       } catch (error) {
-        if (rejected(error)) saveAttempt(key, receipt);
-        else if (valid()) {
+        if (rejected(error)) {
+          if (existing) clearAttempt(key);
+          else saveAttempt(key, receipt);
+        } else if (valid()) {
           setResult(undefined);
           setPending(record);
         }

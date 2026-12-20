@@ -10,18 +10,20 @@ import type { useCheckout } from "./use-checkout";
 export function MerchantBudget({
   flow,
   budget,
+  standalone = false,
 }: {
   flow: ReturnType<typeof useCheckout>;
   budget: Budget | undefined;
+  standalone?: boolean;
 }) {
   const { action, message, manage, busy } = flow;
   const section = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (budget) {
+    if (budget && !standalone) {
       section.current?.focus({ preventScroll: true });
       section.current?.scrollIntoView({ block: "center", behavior: "instant" });
     }
-  }, [budget]);
+  }, [budget, standalone]);
   return (
     <div
       ref={section}

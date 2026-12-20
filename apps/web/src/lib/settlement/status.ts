@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { keccak256, stringToHex } from "viem";
+import { referralCode } from "@novera/protocol";
+import { keccak256, stringToHex, type Hex } from "viem";
 import { amount, fundingReceipt, hash, walletAddress, type Deployment } from "./offer";
 import { readBudget, type Budget } from "./budget";
 import { requireMatch } from "./payment";
@@ -13,7 +14,8 @@ export const buyerOperation = z.enum([
   "withdraw",
 ]);
 export type BuyerOperation = z.infer<typeof buyerOperation>;
-const operationName = z.union([buyerOperation, z.enum(["close", "reclaimAvailable"])]);
+const orderOperation = buyerOperation.or(z.literal("refund"));
+const operationName = z.union([orderOperation, z.enum(["close", "reclaimAvailable"])]);
 export type Update = z.infer<typeof operationName>;
 const followUp = z.object({
   operation: operationName,
@@ -74,13 +76,20 @@ const order = z.object({
   chainId: z.literal(400),
   contract: walletAddress,
   buyer: walletAddress,
+  seller: walletAddress.optional(),
+  referrer: walletAddress.optional(),
+  item: z.string().max(120).nullable().optional(),
+  pickupNote: z.string().max(160).nullable().optional(),
+  reward: amount.optional(),
+  publicId: referralCode.nullable().optional(),
+  timestamp: amount.optional(),
   linkCommitment: hash,
   price: amount,
   status: z.enum(["paid", "holding", "cancelled", "expired", "refunded", "finalized"]),
   readyAt: amount.nullable(),
   pickup: z.object({ transaction: hash, unlockAt: amount }).nullable(),
   resolution: z.object({ transaction: hash }).nullable(),
-  actions: z.array(z.object({ method: buyerOperation })),
+  actions: z.array(z.object({ method: orderOperation })),
   credits: z.array(
     z.object({
       kind: z.enum(["buyerRefund", "saleProceeds", "referralReward"]),
@@ -104,18 +113,77 @@ export type Success =
   | { type: "funded"; campaign: z.infer<typeof campaign>; budget?: Budget }
   | { type: "paid"; order: z.infer<typeof order> };
 
+export type Position = { operation: "fund" | "pay"; id: Hex };
+export async function readPosition(
+  app: Deployment,
+  session: Session,
+  position: Position,
+): Promise<Success> {
+  const { id, operation } = position;
+  const csrf = session.csrfToken;
+  if (operation === "fund") {
+    const offer = campaign.parse(await request("campaigns/" + id, { csrf }));
+    requireMatch(offer.campaignId === id && offer.owner === session.address);
+    const budget = await readBudget(app, id, offer.deposit, csrf);
+    return { type: "funded", campaign: offer, budget };
+  }
+  const raw = await request("orders/" + id, { csrf });
+  if (!z.object({ confirmationState: z.literal("confirmed") }).safeParse(raw).success)
+    throw new CheckoutIssue("ORDER_CONFIRMING");
+  const details = order.parse(raw);
+  requireMatch(
+    details.seller &&
+      details.referrer &&
+      details.reward &&
+      details.timestamp &&
+      details.orderId === id &&
+      details.contract === app.contract &&
+      [details.buyer, details.seller, details.referrer].includes(session.address),
+  );
+  return { type: "paid", order: details };
+}
+
+export function confirmedRecord(result: Success, app: Deployment, session: Session): Attempt {
+  const base = {
+    wallet: session.address,
+    contract: app.contract,
+    deadline: "0",
+    confirmed: true,
+  } as const;
+  return result.type === "funded"
+    ? {
+        ...base,
+        operation: "fund",
+        id: result.campaign.campaignId,
+        hash: result.campaign.fundingReceipt.transaction,
+        value: result.campaign.deposit,
+      }
+    : {
+        ...base,
+        operation: "pay",
+        id: result.order.orderId,
+        hash: result.order.payment.transaction,
+        value: result.order.price,
+      };
+}
+
 export async function reconcile(
   app: Deployment,
   record: Attempt,
   session: Session,
   code?: string,
   withBudget = false,
+  position?: Position,
 ): Promise<Success | null> {
   const { id, operation, wallet } = record;
   requireMatch(app.contract === record.contract && wallet === session.address);
   const csrf = session.csrfToken;
   let verified;
-  requireMatch(operation === (code ? "pay" : "fund"));
+  if (position)
+    requireMatch(
+      position.id === id && position.operation === operation && record.confirmed && record.hash,
+    );
+  else requireMatch(operation === (code ? "pay" : "fund"));
   if (record.action) {
     const action = record.action;
     requireMatch(
@@ -125,11 +193,11 @@ export async function reconcile(
           (action.id === id &&
             (operation === "fund"
               ? action.operation === "close" || action.operation === "reclaimAvailable"
-              : buyerOperation.safeParse(action.operation).success))),
+              : orderOperation.safeParse(action.operation).success))),
     );
   }
   const submitted = record.action ?? record;
-  if (submitted.hash) {
+  if (submitted.hash && (!position || record.action)) {
     const { trackingId } = z.object({ trackingId: hash }).parse(
       await request("transactions", {
         body: { id: submitted.id, operation: submitted.operation, hash: submitted.hash },
@@ -151,7 +219,7 @@ export async function reconcile(
         result.campaignId === id &&
           result.owner === wallet &&
           result.deposit === record.value &&
-          (!record.action
+          (!record.action && !position
             ? !verified || result.fundingReceipt.transaction === verified
             : record.hash === result.fundingReceipt.transaction),
       );
@@ -181,14 +249,16 @@ export async function reconcile(
   const raw = await request("orders/" + id, { csrf });
   if (z.object({ status: z.literal("awaitingPayment") }).safeParse(raw).success) return null;
   const result = order.parse(raw);
-  const payment = record.action ? record.hash : verified;
+  const payment = record.action || position ? record.hash : verified;
   requireMatch(
     result.orderId === id &&
       result.contract === app.contract &&
       result.price === record.value &&
-      result.buyer === wallet &&
-      code &&
-      result.linkCommitment === keccak256(stringToHex(code)) &&
+      (position
+        ? [result.buyer, result.seller, result.referrer].includes(wallet)
+        : result.buyer === wallet &&
+          code &&
+          result.linkCommitment === keccak256(stringToHex(code))) &&
       (!payment || result.payment.transaction === payment),
   );
   if (result.confirmationState !== "confirmed") return null;

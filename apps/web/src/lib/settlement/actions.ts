@@ -2,7 +2,7 @@ import { checkoutAbi } from "@novera/protocol";
 import { encodeFunctionData, type Hex } from "viem";
 import { actionPreview, checkSimulation, requireMatch } from "./payment";
 import type { Deployment } from "./offer";
-import type { BuyerOperation, BuyerOrder, Success, Update } from "./status";
+import type { BuyerOrder, Success, Update } from "./status";
 import { request, type Session } from "./wallet";
 
 export function refundCredit(order: BuyerOrder) {
@@ -11,14 +11,35 @@ export function refundCredit(order: BuyerOrder) {
   );
 }
 
-function target(order: BuyerOrder, operation: BuyerOperation): Hex {
+function target(
+  order: BuyerOrder,
+  operation: Exclude<Update, "close" | "reclaimAvailable">,
+  session: Session,
+): Hex {
   requireMatch(order.actions.some((a) => a.method === operation));
   if (operation === "withdraw") {
-    const refund = refundCredit(order);
-    requireMatch(refund && !refund.withdrawn);
-    return refund.allocationId;
+    const kind =
+      order.buyer === session.address
+        ? "buyerRefund"
+        : order.seller === session.address
+          ? "saleProceeds"
+          : "referralReward";
+    const credit = order.credits.find(
+      (c) => c.kind === kind && c.payee === session.address && !c.withdrawn,
+    );
+    requireMatch(
+      credit && credit.amount === (kind === "referralReward" ? order.reward : order.price),
+    );
+    return credit.allocationId;
   }
-  requireMatch(operation === "finalize" ? order.status === "holding" : order.status === "paid");
+  if (operation === "refund") requireMatch(order.seller === session.address);
+  if (operation === "confirmPickup" || operation === "cancel")
+    requireMatch(order.buyer === session.address);
+  requireMatch(
+    operation === "finalize" || operation === "refund"
+      ? order.status === "holding"
+      : order.status === "paid",
+  );
   return order.orderId;
 }
 
@@ -34,11 +55,11 @@ export async function reviewAction(
     const { order } = result;
     requireMatch(
       app.contract === order.contract &&
-        session.address === order.buyer &&
+        [order.buyer, order.seller, order.referrer].includes(session.address) &&
         operation !== "close" &&
         operation !== "reclaimAvailable",
     );
-    id = target(order, operation);
+    id = target(order, operation, session);
   } else {
     const { campaign, budget } = result;
     requireMatch(

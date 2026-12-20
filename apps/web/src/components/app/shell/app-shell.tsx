@@ -74,7 +74,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           tabIndex={-1}
           className="font-ui mx-auto w-full max-w-[1200px] flex-1 px-4 pt-6 pb-24 lg:px-8 lg:pb-12"
         >
-          {gated ? <SignedOutGate /> : children}
+          {gated ? (
+            <SignedOutGate />
+          ) : hub ? (
+            <div className="[overflow-wrap:anywhere]">{children}</div>
+          ) : (
+            children
+          )}
         </main>
       </div>
       <TabBar area={!hub && publicPage ? "discover" : area} />

@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -215,6 +216,26 @@ await withAnvil(chain.id, async (port) => {
       assert.equal(budget.deposit, "10");
       assert.equal(budget.available, "10");
       const link = await enroll<Link>(route, "enroll-" + item, {});
+      assert.equal(link.url, origin + "/r/" + link.code);
+      assert.equal(link.qrUrl, link.url + "/qr.png");
+      const whatsapp = new URL(link.whatsappUrl);
+      assert.equal(whatsapp.origin, "https://wa.me");
+      assert.deepEqual([...whatsapp.searchParams], [["text", link.url]]);
+      const qr = await fetch(base + new URL(link.qrUrl).pathname + "?url=untrusted&code=other");
+      assert.equal(qr.status, 200);
+      assert.equal(qr.headers.get("content-type"), "image/png");
+      assert.equal(qr.headers.get("cache-control"), "no-store");
+      assert.deepEqual(
+        Buffer.from(await qr.arrayBuffer()),
+        await QRCode.toBuffer(link.url, {
+          type: "png",
+          width: 768,
+          margin: 4,
+          errorCorrectionLevel: "M",
+        }),
+      );
+      assert.equal((await fetch(base + "/r/" + "a".repeat(32) + "/qr.png")).status, 404);
+      assert.deepEqual((await merchant.get<Budget>("campaigns/" + id)).available, budget.available);
       const response = await fetch(base + new URL(link.url).pathname, {
         signal: AbortSignal.timeout(10_000),
       });

@@ -207,8 +207,15 @@ export function createCheckout({
     return { timestamp, blockNumber, campaign, unavailable };
   }
 
-  function enroll(referrer: Address, key: string, campaignId: Hex) {
-    return store.once(
+  function share(code: string) {
+    const url = webOrigin + "/r/" + code;
+    const whatsapp = new URL("https://wa.me/");
+    whatsapp.searchParams.set("text", url);
+    return { url, qrUrl: url + "/qr.png", whatsappUrl: whatsapp.href };
+  }
+
+  async function enroll(referrer: Address, key: string, campaignId: Hex) {
+    const link = await store.once(
       { wallet: referrer, key, operation: "enroll", input: campaignId },
       async () => {
         const offer = store.campaign(campaignId);
@@ -230,6 +237,11 @@ export function createCheckout({
         };
       },
     );
+    return { ...link, ...share(link.code) };
+  }
+
+  function referralUrl(code: string) {
+    return share(store.referral(code).code).url;
   }
 
   async function resolve(code: string) {
@@ -468,6 +480,7 @@ export function createCheckout({
     profile,
     prepare,
     enroll,
+    referralUrl,
     resolve,
     quote,
     track,

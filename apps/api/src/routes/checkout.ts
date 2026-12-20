@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import {
   campaignIdInput,
   campaignInput,
@@ -117,6 +118,23 @@ export function createCheckoutRoutes(
     return c.json(
       await c.var.checkout.funding(c.var.wallet, campaignIdInput.parse(c.req.param("id"))),
     );
+  });
+  app.get("/r/:code/qr.png", limitAttempts(30), async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("X-Content-Type-Options", "nosniff");
+    if (!checkout) return c.json({ error: "CHECKOUT_UNAVAILABLE" }, 503);
+    const url = checkout.referralUrl(referralCode.parse(c.req.param("code")));
+    const png = await QRCode.toBuffer(url, {
+      type: "png",
+      width: 768,
+      margin: 4,
+      errorCorrectionLevel: "M",
+    });
+    return c.body(new Uint8Array(png), 200, {
+      "Content-Type": "image/png",
+      "Content-Disposition": 'inline; filename="novera-referral.png"',
+    });
   });
   app.get("/r/:code", limitAttempts(180), async (c) => {
     c.header("Cache-Control", "no-store");

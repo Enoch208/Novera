@@ -459,6 +459,22 @@ for (const [mode, scenario, width] of [
           await operator.wait(count + " of " + count + " visits");
           await operator.page.getByRole("link", { name: "Manage offer", exact: true }).click();
           await operator.wait("Reserved rewards stay with open orders.");
+          const terms = operator.page.getByText("Offer terms", { exact: true });
+          await terms.click();
+          await operator.wait("Reward per kept order");
+          const offerTerms = terms.locator("..");
+          for (const expected of [
+            "20 umec",
+            "2 umec",
+            scenario === "expire" ? "1 minute" : "15 minutes",
+            scenario === "refund" ? "1 minute" : "5 seconds",
+            "Campus Kitchen",
+          ]) {
+            assert((await offerTerms.innerText()).includes(expected), expected);
+          }
+          await operator.page.getByText("Funding transaction", { exact: true }).click();
+          assert.equal(await offerTerms.getByText("Offer deadline").isVisible(), false);
+          assert.match(await operator.copy("Copy funding transaction"), /^0x[0-9a-fA-F]{64}$/);
           await operator.page.locator("main a[href='/merchant']").click();
           await operator.wait("Awaiting pickup");
           await operator.page.locator("main a[href^='/orders/']").first().click();

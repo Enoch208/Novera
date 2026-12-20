@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { money, short, when } from "@/lib/settlement/offer";
 import {
   loadDashboard,
+  offerState,
   outstanding,
   type Role,
   type Overview,
@@ -69,6 +70,20 @@ function Figures({ items }: { items: readonly (readonly [string, string])[] }) {
     </dl>
   );
 }
+function OfferBadge({
+  offer,
+  timestamp,
+}: {
+  offer: Overview["campaigns"][number];
+  timestamp: string;
+}) {
+  const state = offerState(offer, timestamp);
+  return (
+    <Badge dot tone={state === "Funded" ? "lime" : state === "Closed" ? "ink" : "amber"}>
+      {state}
+    </Badge>
+  );
+}
 function Offers({ data }: { data: Overview }) {
   const [count, show] = useState(2);
   if (!data.campaigns.length)
@@ -101,9 +116,7 @@ function Offers({ data }: { data: Overview }) {
               </h2>
               <p className="text-muted mt-1 font-mono text-xs">{short(c.campaignId)}</p>
             </div>
-            <Badge dot tone={c.closed ? "ink" : BigInt(c.available) > 0n ? "lime" : "amber"}>
-              {c.closed ? "Closed" : BigInt(c.available) > 0n ? "Funded" : "Fully allocated"}
-            </Badge>
+            <OfferBadge offer={c} timestamp={data.timestamp} />
           </div>
           <Figures
             items={[

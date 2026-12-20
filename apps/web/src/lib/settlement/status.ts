@@ -60,17 +60,34 @@ export function clearAttempt(key: string) {
     /* A retained attempt can still be reconciled. */
   }
 }
-const campaign = z.object({
-  campaignId: hash,
-  item: z.string(),
-  owner: walletAddress,
-  deposit: amount,
-  available: amount,
-  remainingSlots: amount,
-  fundingReceipt,
-  closed: z.boolean(),
-  reason: z.string().nullable(),
-});
+const campaign = z
+  .object({
+    campaignId: hash,
+    item: z.string().min(1).max(120),
+    price: amount.refine((v) => BigInt(v) > 0n),
+    reward: amount.refine((v) => BigInt(v) > 0n),
+    pickupSeconds: z.int().positive(),
+    pickupNote: z.string().max(160).optional(),
+    holdSeconds: z.int().positive(),
+    endsAt: amount,
+    owner: walletAddress,
+    deposit: amount,
+    available: amount,
+    remainingSlots: amount,
+    fundingReceipt,
+    closed: z.boolean(),
+    reason: z.enum(["CAMPAIGN_ENDED", "BUDGET_EXHAUSTED"]).nullable(),
+  })
+  .refine(
+    (c) =>
+      BigInt(c.reward) > 0n &&
+      BigInt(c.deposit) % BigInt(c.reward) === 0n &&
+      BigInt(c.available) <= BigInt(c.deposit) &&
+      BigInt(c.available) / BigInt(c.reward) === BigInt(c.remainingSlots) &&
+      (!c.closed || c.reason === "CAMPAIGN_ENDED") &&
+      (c.reason === "CAMPAIGN_ENDED" ||
+        (c.reason === "BUDGET_EXHAUSTED") === (c.remainingSlots === "0")),
+  );
 const order = z.object({
   orderId: hash,
   chainId: z.literal(400),

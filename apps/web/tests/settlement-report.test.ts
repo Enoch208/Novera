@@ -1,3 +1,4 @@
+import { offerState } from "@/lib/settlement/dashboard";
 import { expect, it } from "vitest";
 import { campaignRates } from "@/lib/settlement/report";
 
@@ -21,4 +22,13 @@ it("indicates when a rate is rounded and preserves fractional test units", () =>
     perOrder: "0.0000000003 umec",
     perUnit: "≈ 6.67×",
   });
+});
+
+it("uses the confirmed block time for expired offers even with a full budget", () => {
+  const funded = { closed: false, available: "10", endsAt: "100" };
+  expect(offerState(funded, "99")).toBe("Funded");
+  expect(offerState({ ...funded, available: "0" }, "99")).toBe("Fully allocated");
+  expect(offerState(funded, "100")).toBe("Expired");
+  expect(offerState(funded, "101")).toBe("Expired");
+  expect(offerState({ ...funded, closed: true }, "100")).toBe("Closed");
 });

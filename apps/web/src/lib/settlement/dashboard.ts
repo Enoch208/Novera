@@ -34,6 +34,7 @@ const campaign = z
     kept: count,
     refunded: count,
     fundedAtBlock: amount,
+    endsAt: amount,
     activity: z.object({ optInOpens: count, optInStarts: count }).nullable(),
     metrics,
   })
@@ -75,6 +76,14 @@ export const overview = deployment.extend({
   orders: z.array(order),
 });
 export type Overview = z.infer<typeof overview>;
+export function offerState(
+  c: Pick<Overview["campaigns"][number], "closed" | "endsAt" | "available">,
+  timestamp: string,
+) {
+  if (c.closed) return "Closed";
+  if (BigInt(c.endsAt) <= BigInt(timestamp)) return "Expired";
+  return BigInt(c.available) > 0n ? "Funded" : "Fully allocated";
+}
 export type Row = z.infer<typeof order>;
 export const outstanding = (row: Row) => row.status === "paid" || row.status === "holding";
 export function priority(row: Row, viewer: Role) {
@@ -93,8 +102,15 @@ export async function loadDashboard(app: Deployment, session: Session, viewer: R
       (viewer === "seller" || !data.campaigns.length),
   );
   await assertWallet(browserWallet(), session.address);
-  // Campaigns arrive in funding order. Keep the newest open offers in view.
-  data.campaigns.reverse().sort((a, b) => Number(a.closed) - Number(b.closed));
+  // Keep active offers first, newest within each group.
+  const priorityByState = { Funded: 0, "Fully allocated": 1, Expired: 2, Closed: 3 };
+  data.campaigns
+    .reverse()
+    .sort(
+      (a, b) =>
+        priorityByState[offerState(a, data.timestamp)] -
+        priorityByState[offerState(b, data.timestamp)],
+    );
   data.orders.sort(
     (a, b) =>
       priority(a, viewer) - priority(b, viewer) ||

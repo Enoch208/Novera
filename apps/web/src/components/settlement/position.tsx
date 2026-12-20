@@ -8,7 +8,7 @@ import { CopyField } from "@/components/ui/copy-field";
 import { Button } from "@/components/ui/button";
 import { KeyValue } from "@/components/ui/key-value";
 import { routes, routeTo } from "@/lib/routes";
-import { money, short, when, type Deployment } from "@/lib/settlement/offer";
+import { duration, money, short, when, type Deployment } from "@/lib/settlement/offer";
 import {
   readPosition,
   type Position,
@@ -25,6 +25,35 @@ import { OrderHistory } from "./order-history";
 import { OrderTools } from "./private-receipt";
 import { MerchantBudget } from "./merchant-budget";
 import { ShareLink } from "./outcome";
+
+function OfferTerms({
+  campaign: c,
+}: {
+  campaign: Extract<Success, { type: "funded" }>["campaign"];
+}) {
+  const slots = BigInt(c.deposit) / BigInt(c.reward);
+  return (
+    <details name="funding">
+      <summary className="cursor-pointer text-sm font-medium">Offer terms</summary>
+      <KeyValue
+        items={[
+          { key: "price", label: "Order price", value: money(c.price), mono: true },
+          { key: "reward", label: "Reward per kept order", value: money(c.reward), mono: true },
+          { key: "slots", label: "Rewards funded", value: String(slots), mono: true },
+          { key: "pickup", label: "Pickup window", value: duration(c.pickupSeconds) },
+          { key: "return", label: "Return window", value: duration(c.holdSeconds) },
+          { key: "end", label: "Offer deadline", value: when(c.endsAt) },
+        ]}
+      />
+      {c.pickupNote && (
+        <p className="text-body text-sm [overflow-wrap:anywhere]">
+          <span className="text-ink font-medium">Pickup · </span>
+          {c.pickupNote}
+        </p>
+      )}
+    </details>
+  );
+}
 
 function Countdown({ remaining }: { remaining: number }) {
   if (!remaining)
@@ -282,7 +311,15 @@ function Detail({
           {!result.campaign.closed && !result.campaign.reason && (
             <ShareLink url={app.origin + "/offers/" + position.id} merchant />
           )}
-          <details>
+          {!result.campaign.closed && result.campaign.reason && (
+            <p className="text-body text-sm">
+              {result.campaign.reason === "CAMPAIGN_ENDED"
+                ? "This offer expired. Close it to reclaim any available budget."
+                : "All rewards are reserved or earned. A cancellation or refund can free up a slot."}
+            </p>
+          )}
+          <OfferTerms campaign={result.campaign} />
+          <details name="funding">
             <summary className="cursor-pointer text-sm font-medium">Funding transaction</summary>
             <div className="mt-3">
               <CopyField

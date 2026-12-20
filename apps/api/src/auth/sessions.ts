@@ -70,13 +70,28 @@ export function createWalletAuth(webOrigin: string) {
     return describeSession(session);
   }
 
+  function matchesCsrf(session: Session, csrf: string | undefined) {
+    return (
+      !!csrf &&
+      /^[0-9a-f]{64}$/.test(csrf) &&
+      timingSafeEqual(Buffer.from(csrf), Buffer.from(session.csrfToken))
+    );
+  }
+
+  function authorize(token: string | undefined, csrf: string | undefined) {
+    const current = lookup(token);
+    if (!current) return { ok: false, status: 401 } as const;
+    if (!matchesCsrf(current.session, csrf)) return { ok: false, status: 403 } as const;
+    const { address, chainId } = current.session;
+    return { ok: true, address, chainId } as const;
+  }
+
   function signOut(token: string | undefined, csrf: string | undefined) {
     const current = lookup(token);
     if (!current) return true;
-    if (!csrf || !/^[0-9a-f]{64}$/.test(csrf)) return false;
-    if (!timingSafeEqual(Buffer.from(csrf), Buffer.from(current.session.csrfToken))) return false;
+    if (!matchesCsrf(current.session, csrf)) return false;
     return sessions.delete(current.key);
   }
 
-  return { issue: challenges.issue, signIn, resume, signOut };
+  return { issue: challenges.issue, signIn, resume, authorize, signOut };
 }

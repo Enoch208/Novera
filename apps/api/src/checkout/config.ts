@@ -1,0 +1,36 @@
+import { fileURLToPath } from "node:url";
+import { metaEarthTestnetConfig } from "@novera/protocol";
+import { getAddress, http, isAddress, isHex, zeroAddress } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { settlementReader } from "./chain.ts";
+import { createCheckout } from "./service.ts";
+
+export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
+  const { NOVERA_SETTLEMENT_ADDRESS: contract, NOVERA_PERMIT_SIGNER_KEY: key } = env;
+  if (!contract && !key) return;
+  if (
+    !contract ||
+    !isAddress(contract) ||
+    contract === zeroAddress ||
+    !isHex(key) ||
+    key.length !== 66
+  ) {
+    throw new RangeError("Configure both the settlement address and permit signer.");
+  }
+  const address = getAddress(contract);
+  const { evmRpcUrl } = metaEarthTestnetConfig(env.ME_EVM_RPC_URL);
+  const transport = http(evmRpcUrl, { retryCount: 0, timeout: 5_000 });
+  let signer;
+  try {
+    signer = privateKeyToAccount(key);
+  } catch {
+    throw new RangeError("Invalid permit signer.");
+  }
+  return createCheckout({
+    address,
+    signer,
+    webOrigin,
+    path: fileURLToPath(new URL("../../checkout.sqlite", import.meta.url)),
+    read: settlementReader(transport, address, signer.address),
+  });
+}

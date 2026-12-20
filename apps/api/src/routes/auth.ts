@@ -1,60 +1,15 @@
-import type { IncomingMessage } from "node:http";
-import { Hono, type MiddlewareHandler } from "hono";
-import { bodyLimit } from "hono/body-limit";
+import { Hono } from "hono";
+import { cookie, limitAttempts, requestLimit, requireJsonOrigin, type Env } from "./guards.ts";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { ZodError } from "zod";
 import { createWalletAuth, sessionLifetimeSeconds } from "../auth/sessions.ts";
 import { AuthCapacityError } from "../auth/wallet.ts";
 
-const cookie = "__Host-novera_session";
 const options = { path: "/", secure: true, httpOnly: true, sameSite: "Lax" } as const;
-type Env = { Bindings: { incoming: IncomingMessage } };
 
-function limitAttempts(max: number): MiddlewareHandler<Env> {
-  const attempts = new Map<string, number>();
-  let resetAt = 0;
-  return async (c, next) => {
-    const now = Date.now();
-    if (now >= resetAt) {
-      attempts.clear();
-      resetAt = now + 300_000;
-    }
-    // Use the direct peer. Forwarding headers are not a trusted client identifier.
-    const peer = c.env?.incoming?.socket.remoteAddress ?? "unknown";
-    const count = attempts.get(peer) ?? 0;
-    if (count >= max || (count === 0 && attempts.size >= 4_096)) {
-      c.header("Retry-After", String(Math.ceil((resetAt - now) / 1000)));
-      return c.json({ error: "Too many attempts. Try again later." }, 429);
-    }
-    attempts.set(peer, count + 1);
-    await next();
-  };
-}
-
-export function createAuthRoutes(webOrigin: string) {
+export function createAuthRoutes(webOrigin: string, auth = createWalletAuth(webOrigin)) {
   const app = new Hono<Env>().basePath("/api/auth");
-  const auth = createWalletAuth(webOrigin);
-
-  app.use("*", async (c, next) => {
-    c.header("Cache-Control", "no-store");
-    if (c.req.header("Origin") !== webOrigin) {
-      return c.json({ error: "Origin not allowed." }, 403);
-    }
-    if (
-      c.req.path !== "/api/auth/sign-out" &&
-      !/^application\/json(?:;|$)/i.test(c.req.header("Content-Type") ?? "")
-    ) {
-      return c.json({ error: "Send a JSON request." }, 415);
-    }
-    await next();
-  });
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: 4_096,
-      onError: (c) => c.json({ error: "Request too large." }, 413),
-    }),
-  );
+  app.use("*", requireJsonOrigin(webOrigin), requestLimit);
 
   app.onError((error, c) => {
     if (error instanceof SyntaxError || error instanceof ZodError) {

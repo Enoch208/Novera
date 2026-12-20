@@ -33,7 +33,7 @@ export const operations = {
   expirePickup: [
     "Release missed pickup",
     "Approve release",
-    "The collection deadline has passed. The full price becomes a refund credit that you can withdraw.",
+    "The pickup deadline has passed. Only the buyer can withdraw the full refund. The reserved reward returns to the shop.",
   ],
   finalize: [
     "Finalize order",

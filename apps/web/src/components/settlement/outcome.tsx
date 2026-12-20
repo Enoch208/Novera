@@ -64,9 +64,11 @@ export function ShareLink({
   );
 }
 export function Outcome({
+  stale,
   result,
   origin,
 }: {
+  stale: boolean;
   result: Success | { type: "link"; url: string };
   origin: string;
 }) {
@@ -100,10 +102,12 @@ export function Outcome({
               <p>
                 {result.order.actions.some((a) => a.method === "expirePickup")
                   ? "Pickup ended"
-                  : "Collect by"}{" "}
+                  : stale
+                    ? "Pickup deadline"
+                    : "Collect by"}{" "}
                 {when(result.order.payment.pickupBy)}.
               </p>
-              {result.order.actions.some((a) => a.method === "confirmPickup") && (
+              {!stale && result.order.actions.some((a) => a.method === "confirmPickup") && (
                 <p className="text-body text-sm">
                   Confirm pickup only after you receive your item. The return window starts at
                   confirmation.

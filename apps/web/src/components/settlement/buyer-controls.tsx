@@ -9,9 +9,11 @@ import type { useCheckout } from "./use-checkout";
 
 import { ActionReview, operations } from "./action-review";
 export function BuyerControls({
+  stale,
   order,
   flow,
 }: {
+  stale: boolean;
   order: BuyerOrder;
   flow: ReturnType<typeof useCheckout>;
 }) {
@@ -20,8 +22,11 @@ export function BuyerControls({
   const latest = refund?.withdrawn ?? order.resolution ?? order.pickup;
   return (
     <div className="border-line space-y-3 border-t pt-4">
-      {order.readyAt && order.status === "paid" && <p className="font-medium">Ready for pickup</p>}
-      {order.status === "holding" && order.pickup && (
+      {!stale &&
+        !order.actions.some((a) => a.method === "expirePickup") &&
+        order.readyAt &&
+        order.status === "paid" && <p className="font-medium">Ready for pickup</p>}
+      {!stale && order.status === "holding" && order.pickup && (
         <p className="text-body text-sm">
           Pickup confirmed. The return window{" "}
           {order.actions.some((a) => a.method === "finalize") ? "closed" : "closes"} at{" "}
@@ -48,22 +53,28 @@ export function BuyerControls({
           {message}
         </p>
       )}
-      {action ? (
+      {stale && (
+        <p role="status" className="text-muted text-sm">
+          Refresh the order to check the deadline on ME Hub.
+        </p>
+      )}
+      {action && !stale ? (
         <ActionReview flow={flow} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          {order.actions.map(({ method }) => (
-            <Button
-              key={method}
-              variant={method === "cancel" ? "secondary" : "primary"}
-              disabled={!!busy}
-              onClick={() => {
-                manage(method);
-              }}
-            >
-              {operations[method][0]}
-            </Button>
-          ))}
+          {!stale &&
+            order.actions.map(({ method }) => (
+              <Button
+                key={method}
+                variant={method === "cancel" ? "secondary" : "primary"}
+                disabled={!!busy}
+                onClick={() => {
+                  manage(method);
+                }}
+              >
+                {operations[method][0]}
+              </Button>
+            ))}
           <Button
             variant="ghost"
             size="sm"

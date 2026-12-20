@@ -8,6 +8,7 @@ import { CopyField } from "@/components/ui/copy-field";
 import { Badge } from "@/components/ui/badge";
 import { money, short, when, type Deployment } from "@/lib/settlement/offer";
 import { MerchantBudget } from "./merchant-budget";
+import { useOrderWindow } from "./use-order-window";
 import { BuyerControls } from "./buyer-controls";
 import { Outcome } from "./outcome";
 import type { useCheckout } from "./use-checkout";
@@ -25,6 +26,7 @@ export function CheckoutPanel({
 }) {
   const { issue, message, consent, agree, context, busy, saved, result, ready, needsConsent } =
     flow;
+  const { stale } = useOrderWindow(result?.type === "paid" ? result.order : undefined);
   const merchant = kind === "fund";
   const panel = useRef<HTMLElement>(null);
   const review = saved ? undefined : context?.review;
@@ -45,9 +47,9 @@ export function CheckoutPanel({
   if (result)
     return (
       <section ref={panel} tabIndex={-1} className="space-y-4 outline-none">
-        <Outcome result={result} origin={app.origin} />
+        <Outcome stale={stale} result={result} origin={app.origin} />
         {result.type === "funded" && <MerchantBudget flow={flow} budget={result.budget} />}
-        {result.type === "paid" && <BuyerControls order={result.order} flow={flow} />}
+        {result.type === "paid" && <BuyerControls stale={stale} order={result.order} flow={flow} />}
         {!flow.busy && !flow.action && result.type !== "funded" && (
           <PageLink
             href={result.type === "paid" ? routeTo.order(result.order.orderId) : routes.rewards}

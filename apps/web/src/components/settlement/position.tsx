@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useOrderWindow } from "./use-order-window";
 import { ProductPage } from "@/components/product/page";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -25,22 +26,9 @@ import { OrderTools } from "./private-receipt";
 import { MerchantBudget } from "./merchant-budget";
 import { ShareLink } from "./outcome";
 
-function Countdown({ timestamp, deadline }: { timestamp: string; deadline: string }) {
-  const seconds = Math.max(0, Number(deadline) - Number(timestamp));
-  const [remaining, set] = useState(seconds);
-  useEffect(() => {
-    if (!seconds) return;
-    const start = performance.now();
-    const timer = setInterval(() => {
-      const next = Math.max(0, seconds - Math.floor((performance.now() - start) / 1000));
-      set(next);
-      if (!next) clearInterval(timer);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [seconds]);
-  if (!remaining) return <span>Refresh to check the deadline on ME Hub.</span>;
+function Countdown({ remaining }: { remaining: number }) {
+  if (!remaining)
+    return <span role="status">Refresh the order to check the deadline on ME Hub.</span>;
   const min = Math.floor(remaining / 60);
   return (
     <span className="tabular-nums">
@@ -79,13 +67,7 @@ function OrderDetail({
 }) {
   const seller = order.seller === session.address;
   const buyer = order.buyer === session.address;
-  const deadline =
-    order.status === "paid"
-      ? order.payment.pickupBy
-      : order.status === "holding"
-        ? order.pickup?.unlockAt
-        : null;
-  const ended = deadline && order.timestamp && BigInt(deadline) <= BigInt(order.timestamp);
+  const { deadline, ended, remaining, stale } = useOrderWindow(order, true);
   const parent = seller
     ? { label: "Merchant overview", href: routes.merchant }
     : buyer
@@ -100,7 +82,7 @@ function OrderDetail({
     };
   }, [showSection, path, parent.href]);
   const step = order.resolution ? 3 : order.pickup ? 2 : 1;
-  const ready = order.status === "paid" && order.readyAt && !ended;
+  const ready = order.status === "paid" && order.readyAt && !ended && !stale;
   const label = ready ? "Ready for pickup" : status[order.status];
   return (
     <ProductPage
@@ -111,7 +93,7 @@ function OrderDetail({
         <Button
           variant="secondary"
           size="sm"
-          disabled={!!flow.busy || !!flow.action}
+          disabled={!!flow.busy || (!!flow.action && !stale)}
           onClick={refresh}
         >
           Refresh order
@@ -149,27 +131,23 @@ function OrderDetail({
                     : "Return by"}{" "}
                 {when(deadline)}
               </p>
-              {!ended && order.timestamp && (
+              {!ended && (
                 <p className="text-muted text-sm">
-                  <Countdown
-                    key={order.timestamp + deadline}
-                    deadline={deadline}
-                    timestamp={order.timestamp}
-                  />
+                  <Countdown remaining={remaining ?? 0} />
                 </p>
               )}
-              {order.status === "paid" && order.pickupNote && (
+              {order.status === "paid" && !ended && !stale && order.pickupNote && (
                 <p className="text-body text-sm [overflow-wrap:anywhere]">{order.pickupNote}</p>
               )}
             </div>
           )}
-          {order.status === "paid" && buyer && !ended && (
+          {order.status === "paid" && buyer && !ended && !stale && (
             <p className="text-body text-sm">
               Confirm only when you have the item. After pickup, only the shop can issue a refund
               during the return window.
             </p>
           )}
-          {order.status === "holding" && !ended && (
+          {order.status === "holding" && !ended && !stale && (
             <p className="text-body text-sm">
               The shop can still issue a full refund. Once the window closes, refresh to finalize
               the order.
@@ -195,7 +173,13 @@ function OrderDetail({
               {flow.message}
             </p>
           )}
-          {flow.action ? (
+          {stale ? (
+            flow.busy && (
+              <p role="status" className="text-muted text-sm">
+                {flow.busy}
+              </p>
+            )
+          ) : flow.action ? (
             <ActionReview flow={flow} />
           ) : (
             <>

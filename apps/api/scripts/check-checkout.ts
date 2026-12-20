@@ -323,6 +323,31 @@ await withAnvil(chain.id, async (port) => {
     const pendingPath = "transactions/" + missing.trackingId;
     assert.equal((await order.get<{ status: string }>(pendingPath)).status, "unseen");
     assert.deepEqual(await order.get(flight, 409), { error: "CHECK_SUBMITTED_TRANSACTION" });
+    const recovered = await (
+      await login(base, buyer)
+    ).get<ReturnType<Checkout["attempts"]>>("me/attempts");
+    assert.equal(recovered.items.length, 1);
+    assert.equal(recovered.items[0]?.id, first.permit.orderId);
+    assert.equal(recovered.items[0].submission?.trackingId, missing.trackingId);
+    assert.equal(recovered.items[0].deadline, first.permit.deadline);
+    for (const hidden of [
+      first.signature,
+      first.permit.buyerTag,
+      first.permit.nonce,
+      referrer.address,
+      a.code,
+    ])
+      assert(!JSON.stringify(recovered).includes(hidden));
+    const links = await recommend.get<ReturnType<Checkout["links"]>>("me/links");
+    assert.equal(links.items.length, 1);
+    assert.equal(links.items[0]?.code, a.code);
+    assert.equal(links.items[0].url, origin + "/r/" + a.code);
+    assert.equal((await order.get<ReturnType<Checkout["links"]>>("me/links")).items.length, 0);
+    await other.get("me/attempts?wallet=" + buyer.address, 400);
+    assert.equal(
+      (await other.get<ReturnType<Checkout["attempts"]>>("me/attempts")).items.length,
+      0,
+    );
     const payment = await submit(buyer, first.transaction);
     const replacement = await order.get<{ status: string; hash: string; submittedHash: string }>(
       pendingPath,

@@ -81,6 +81,8 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       termsHash TEXT NOT NULL, fromBlock TEXT NOT NULL, PRIMARY KEY(scope,id),
       FOREIGN KEY(scope,campaignId) REFERENCES campaigns(scope,id)
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS wallet_attempts ON intents(scope,wallet);
+    CREATE INDEX IF NOT EXISTS wallet_links ON referrals(scope,referrer);
     CREATE TABLE IF NOT EXISTS prepared_calls (
       scope TEXT, intent TEXT, data TEXT NOT NULL, deadline TEXT NOT NULL,
       PRIMARY KEY(scope,intent), FOREIGN KEY(scope,intent) REFERENCES intents(scope,id)
@@ -90,6 +92,7 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       PRIMARY KEY(scope,trackingId), UNIQUE(scope,intent,hash),
       FOREIGN KEY(scope,intent) REFERENCES intents(scope,id)
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS intent_tracking ON tracking(scope,intent);
     CREATE TABLE IF NOT EXISTS pickup_ready (
       scope TEXT, purchase TEXT, payment TEXT NOT NULL, readyAt TEXT NOT NULL,
       PRIMARY KEY(scope,purchase),FOREIGN KEY(scope,purchase) REFERENCES quotes(scope,id)
@@ -275,6 +278,51 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         data,
         String(deadline),
       );
+    },
+    // A signed permit or submitted hash is only an attempt. The wallet can
+    // recover it during an RPC outage without promoting it to a confirmed sale.
+    attempts(wallet: Address, before?: Hex) {
+      const rows = db
+        .prepare(
+          `SELECT i.id,i.operation,i.campaignId,i.value,c.item,p.deadline,t.trackingId,t.hash
+        FROM intents i JOIN campaigns c ON c.scope=i.scope AND c.id=i.campaignId
+        LEFT JOIN prepared_calls p ON p.scope=i.scope AND p.intent=i.id
+        LEFT JOIN tracking t ON t.rowid=(SELECT max(rowid) FROM tracking WHERE scope=i.scope AND intent=i.id)
+        WHERE i.scope=? AND i.wallet=? AND (? IS NULL OR i.rowid <
+          (SELECT rowid FROM intents WHERE scope=i.scope AND wallet=i.wallet AND id=?))
+        ORDER BY i.rowid DESC LIMIT 26`,
+        )
+        .all(scope, wallet, before ?? null, before ?? null);
+      const items = rows.slice(0, 25).map((row) => ({
+        id: row.id as Hex,
+        operation: row.operation as Intent["operation"],
+        campaignId: row.campaignId as Hex,
+        item: String(row.item),
+        value: String(row.value),
+        deadline: row.deadline === null ? null : String(row.deadline),
+        submission: row.trackingId
+          ? { trackingId: row.trackingId as Hex, hash: row.hash as Hex }
+          : null,
+      }));
+      return { items, next: rows.length > 25 ? (items.at(-1)?.id ?? null) : null };
+    },
+    links(wallet: Address, before?: Hex) {
+      const rows = db
+        .prepare(
+          `SELECT r.campaign,c.item,r.code,l.publicCode
+        FROM referrals r JOIN campaigns c ON c.scope=r.scope AND c.id=r.campaign
+        LEFT JOIN identity_links l ON l.scope=r.scope AND l.referral=r.code
+        WHERE r.scope=? AND r.referrer=? AND (? IS NULL OR r.rowid <
+          (SELECT rowid FROM referrals WHERE scope=r.scope AND referrer=r.referrer AND campaign=?))
+        ORDER BY r.rowid DESC LIMIT 26`,
+        )
+        .all(scope, wallet, before ?? null, before ?? null);
+      const items = rows.slice(0, 25).map((row) => {
+        const code = meId ? row.publicCode : row.code;
+        if (typeof code !== "string") throw new CheckoutError(503, "LINK_UNAVAILABLE");
+        return { campaignId: row.campaign as Hex, item: String(row.item), code };
+      });
+      return { items, next: rows.length > 25 ? (items.at(-1)?.campaignId ?? null) : null };
     },
     prepared(id: Hex) {
       const row = db

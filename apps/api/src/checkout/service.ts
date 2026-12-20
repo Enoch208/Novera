@@ -574,6 +574,19 @@ export function createCheckout({
     quote,
     track,
     preflight,
+    attempts(wallet: Address, before?: Hex) {
+      return { chainId, contract: address, mode: profile, ...store.attempts(wallet, before) };
+    },
+    links(wallet: Address, before?: Hex) {
+      const { items, next } = store.links(wallet, before);
+      return {
+        chainId,
+        contract: address,
+        mode: profile,
+        next,
+        items: items.map((link) => ({ ...link, ...share(link.code) })),
+      };
+    },
     tracked,
     order,
     funding,

@@ -255,7 +255,7 @@ await withAnvil(chain.id, async (port) => {
       api.quote(buyer.address, "already-earned", b.input),
       /REWARD_ALREADY_EARNED/,
     );
-    await api.quote(buyer.address, "other-merchant", c.input);
+    const latest = await api.quote(buyer.address, "other-merchant", c.input);
     api.close();
     api = open(generatePrivateKey());
     await assert.rejects(api.quote(buyer.address, "rotated", c.input), /IDENTITY_KEY_MISMATCH/);
@@ -272,6 +272,14 @@ await withAnvil(chain.id, async (port) => {
     assert.equal(statement.metrics.refunded, 1);
     assert.equal(statement.campaigns.length, 1);
     assert.equal((await api.statement(branch.address)).orders.length, 0);
+    const links = api.links(ref.address).items;
+    assert.equal(links.length, 3);
+    assert.equal(links.find((link) => link.campaignId === a.id)?.code, changed.code);
+    assert(!JSON.stringify(links).includes(a.input.code));
+    assert.deepEqual(
+      api.attempts(buyer.address).items.map((i) => i.id),
+      [latest.permit.orderId, one.permit.orderId],
+    );
     const persisted = await readFile(path);
     for (const value of [...identities.values(), "private-new-binding", key, key.slice(2)])
       assert(!persisted.includes(value));

@@ -110,3 +110,39 @@ it("counts one consenting wallet per activity and offer through the confirmed bl
     store.close();
   }
 });
+
+it("pages checkout recovery by wallet and deployment without disclosing signed data", () => {
+  const store = openCheckoutStore(":memory:", 400, contract);
+  try {
+    for (let n = 1; n <= 27; n++) {
+      const campaignId = id(n);
+      store.saveCampaign({ ...offer, campaignId }, id(n));
+      store.enroll({ campaignId, code: String(n).padStart(32, "a"), referrer });
+      store.saveIntent(
+        {
+          wallet,
+          operation: "fund",
+          id: campaignId,
+          campaignId,
+          termsHash: id(3),
+          dataHash: id(4),
+          value: "10",
+        },
+        100n,
+        id(99),
+        120n,
+      );
+    }
+    const attempts = store.attempts(wallet);
+    expect(attempts.items).toHaveLength(25);
+    expect(attempts.next).toBe(id(3));
+    expect(store.attempts(wallet, id(3)).items.map((i) => i.id)).toEqual([id(2), id(1)]);
+    expect(store.attempts(referrer, id(3)).items).toHaveLength(0);
+    expect(store.links(referrer).next).toBe(id(3));
+    expect(store.links(referrer, id(3)).items).toHaveLength(2);
+    expect(store.links(wallet).items).toHaveLength(0);
+    expect(JSON.stringify(attempts)).not.toContain(id(99));
+  } finally {
+    store.close();
+  }
+});

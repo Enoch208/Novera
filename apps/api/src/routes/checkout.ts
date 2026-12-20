@@ -108,6 +108,14 @@ export function createCheckoutRoutes(
     return c.json(await checkout.proof(referralCode.parse(c.req.param("publicId"))));
   });
   const reads = [limitAttempts(180), authorize] as const;
+  for (const path of ["attempts", "links"] as const) {
+    app.get("/api/me/" + path, ...reads, (c) => {
+      const { before } = z
+        .strictObject({ before: campaignIdInput.optional() })
+        .parse(c.req.query());
+      return c.json(c.var.checkout[path](c.var.wallet, before));
+    });
+  }
   app.get("/api/me/settlement", ...reads, async (c) => {
     if (!c.var.checkout.statement) return c.json({ error: "LEDGER_UNAVAILABLE" }, 503);
     return c.json(await c.var.checkout.statement(c.var.wallet));

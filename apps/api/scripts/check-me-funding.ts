@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createTestClient, http, publicActions, zeroHash } from "viem";
+import { createTestClient, http, publicActions, toHex, zeroHash } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { withAnvil } from "../../../scripts/anvil.ts";
 import { run } from "./me/funding.ts";
@@ -143,6 +143,7 @@ await withAnvil(chainId, async (port) => {
       const proof = buildProof(manifest, sale);
       const result = await verify(proof, transport);
       assert.deepEqual(result.availableUmec, ["10", "8"]);
+      assert.equal(result.historicalState, "archive");
       const { html, csv } = report(result, "local");
       assert(html.includes("HISTORICAL RECORD") && !html.includes("<script"));
       assert(csv.includes("internal,") && csv.includes(",2,2,1,1,3,20,2,"));
@@ -157,6 +158,50 @@ await withAnvil(chainId, async (port) => {
       ]) {
         assert(!html.includes(value) && !csv.includes(value));
       }
+      // Later unsolicited funds must never change the historical report.
+      await client.setBalance({ address: manifest.contract, value: 19n * evmUnitsPerUmec });
+      await client.mine({ blocks: 1 });
+      function archiveProxy(failure: "pruned" | "timeout" | "wrong") {
+        return http(url, {
+          retryCount: 0,
+          fetchFn: async (input, init) => {
+            assert(typeof init?.body === "string");
+            const request = JSON.parse(init.body) as {
+              method: string;
+              id: number;
+              params?: unknown[];
+            };
+            if (
+              request.method === "eth_getBalance" &&
+              request.params?.[1] === toHex(BigInt(result.endBlock))
+            ) {
+              const reply =
+                failure === "wrong"
+                  ? { result: "0x0" }
+                  : {
+                      error: {
+                        code: -32000,
+                        message: failure === "pruned" ? "missing trie node" : "provider timeout",
+                      },
+                    };
+              return Response.json({ jsonrpc: "2.0", id: request.id, ...reply });
+            }
+            return fetch(input, init);
+          },
+        });
+      }
+      const rebuilt = await verify(proof, archiveProxy("pruned"));
+      assert.equal(rebuilt.historicalState, "reconstructed");
+      assert.equal(rebuilt.gasDebits, null);
+      assert.equal(rebuilt.heldUmec, "18");
+      assert.equal(rebuilt.currentBalanceEvm, String(19n * evmUnitsPerUmec));
+      assert.deepEqual(rebuilt.receipts, result.receipts);
+      const fallback = report(rebuilt, "local");
+      assert(fallback.csv.includes(",,reconstructed"));
+      assert(fallback.html.includes("Reconstructed from confirmed logs"));
+      assert(fallback.html.includes("Historical wallet fees are unavailable"));
+      await assert.rejects(verify(proof, archiveProxy("timeout")), /provider timeout/);
+      await assert.rejects(verify(proof, archiveProxy("wrong")), /WRONG_BALANCE/);
       await assert.rejects(verify({ ...proof, chainId: 1 }, transport), /INVALID_RUN/);
       await assert.rejects(
         verify({ ...proof, expected: { ...proof.expected, price: "19" } }, transport),

@@ -9,6 +9,7 @@ it("shares live checks and never returns an old success as a new verification", 
     contract: "0x1" as const,
     mode: "wallet",
     historical: {
+      basis: "archive",
       endBlock: "4",
       verifiedTransactions: 2,
       receipts: [],
@@ -19,7 +20,7 @@ it("shares live checks and never returns an old success as a new verification", 
     verify: "",
     sandbox: [],
   };
-  const read = vi.fn(async () => sample);
+  const read = vi.fn(() => Promise.resolve(sample));
   const api = judgeRoutes(read, () => now);
   const results = await Promise.all([api.request("/judge"), api.request("/judge")]);
   expect(results.every((r) => r.status === 200)).toBe(true);
@@ -33,5 +34,11 @@ it("shares live checks and never returns an old success as a new verification", 
     status: "unavailable",
     lastVerifiedAt: sample.observed.checkedAt,
   });
-  expect((await api.request("/judge")).status).toBe(200);
+  read.mockResolvedValueOnce({
+    ...sample,
+    historical: { ...sample.historical, basis: "reconstructed" },
+  });
+  const reconstructed = await api.request("/judge");
+  expect(reconstructed.status).toBe(200);
+  expect(await reconstructed.json()).toMatchObject({ status: "reconstructed" });
 });

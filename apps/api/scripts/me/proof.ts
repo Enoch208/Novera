@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { project, uniqueLogs } from "../../src/ledger/project.ts";
+import { reconcile } from "../../src/ledger/sync.ts";
 import {
   checkoutAbi,
   evmUnitsPerUmec as unit,
@@ -8,6 +11,7 @@ import {
   walletMerchantScope,
 } from "@novera/protocol";
 import {
+  BaseError,
   decodeFunctionData,
   getContractAddress,
   isAddressEqual,
@@ -86,7 +90,11 @@ export function manifest(funding: Funding, sale: Sale) {
     ],
   };
 }
-type Proof = ReturnType<typeof manifest>;
+export type Proof = ReturnType<typeof manifest>;
+
+export function recordedProof() {
+  return JSON.parse(readFileSync(new URL("./testnet.json", import.meta.url), "utf8")) as Proof;
+}
 
 export async function verify(
   proof: Proof,
@@ -169,7 +177,9 @@ export async function verify(
   for (let start = 0; start < transactions.length; start += 4) {
     const batch = await Promise.all(
       transactions.slice(start, start + 4).map(async ({ hash, block, step }, i) => {
-        const [name, wallet, method, amount, to = address] = sequence[start + i]!;
+        const entry = sequence[start + i];
+        check(entry, "WRONG_SEQUENCE");
+        const [name, wallet, method, amount, to = address] = entry;
         check(name === step, "WRONG_SEQUENCE");
         const blockNumber = BigInt(block);
         const [receipt, tx, canonical] = await Promise.all([
@@ -255,10 +265,10 @@ export async function verify(
     funding.length === 2 &&
       funding.every(
         (e, i) =>
-          e.args.campaignId === campaigns[i]!.campaignId &&
+          e.args.campaignId === campaigns[i]?.campaignId &&
           e.args.owner === owner &&
           e.args.funding === 10n * unit &&
-          e.args.termsHash === campaigns[i]!.termsHash,
+          e.args.termsHash === campaigns[i]?.termsHash,
       ),
     "WRONG_FUNDING",
   );
@@ -285,74 +295,159 @@ export async function verify(
       "WRONG_PAYOUT",
     );
     const unlockAt = BigInt(order.pickup.unlockAt);
-    const resolvedAt = blocks.get(BigInt(order.resolution.block))!;
+    const resolvedAt = blocks.get(BigInt(order.resolution.block));
+    const paymentAt = blocks.get(BigInt(order.payment.block));
+    const pickupAt = blocks.get(BigInt(order.pickup.block));
     check(
-      BigInt(order.payment.pickupBy) === blocks.get(BigInt(order.payment.block))! + 900n &&
-        unlockAt === blocks.get(BigInt(order.pickup.block))! + 60n &&
+      resolvedAt !== undefined && paymentAt !== undefined && pickupAt !== undefined,
+      "INCOMPLETE_HISTORY",
+    );
+    check(
+      BigInt(order.payment.pickupBy) === paymentAt + 900n &&
+        unlockAt === pickupAt + 60n &&
         (order.status === "refunded" ? resolvedAt < unlockAt : resolvedAt >= unlockAt),
       "WRONG_DEADLINE",
     );
   }
-  const [authority, mode] = await Promise.all([
-    client.readContract({
-      address,
-      abi: checkoutAbi,
-      functionName: "PERMIT_SIGNER",
-      blockNumber: previous,
-    }),
-    client.readContract({ address, abi: checkoutAbi, functionName: "MODE", blockNumber: previous }),
-  ]);
-  check(authority === signer && mode === 0, "WRONG_AUTHORITY");
-  const start = BigInt(transactions[0]!.block) - 1n;
+  const deployment = transactions[0];
+  check(deployment, "INCOMPLETE_TRANSACTIONS");
+  const start = BigInt(deployment.block) - 1n;
   const end = previous;
   const at = { address, blockNumber: end };
-  const [code, held, escrow, rewards, credits, available, current] = await Promise.all([
-    client.getCode(at),
-    client.getBalance(at),
-    client.readContract({ ...at, abi: liabilities, functionName: "paymentEscrow" }),
-    client.readContract({ ...at, abi: liabilities, functionName: "rewardLiability" }),
-    client.readContract({ ...at, abi: liabilities, functionName: "creditLiability" }),
-    Promise.all(
-      campaigns.map(async ({ campaignId }, i) => {
-        const [, budget] = await client.readContract({
-          ...at,
-          abi: checkoutAbi,
-          functionName: "campaign",
-          args: [campaignId],
-        });
-        check(
-          budget.reserved === 0n &&
-            budget.available === BigInt(expected.available[i]!) * unit &&
-            budget.finalized + budget.available === 10n * unit,
-          "WRONG_BUDGET",
-        );
-        return String(budget.available / unit);
-      }),
-    ),
-    client.getBalance({ address, blockNumber: tip.number }),
-  ]);
+  const historical = project(address, uniqueLogs(address, logs));
+  const available = historical.campaigns.map((campaign, i) => {
+    check(
+      campaign.campaignId === campaigns[i]?.campaignId &&
+        campaign.reserved === 0n &&
+        campaign.reclaimed === 0n &&
+        campaign.available === BigInt(i === 0 ? 10 : 8) * unit &&
+        campaign.finalized + campaign.available === 10n * unit,
+      "WRONG_BUDGET",
+    );
+    return String(campaign.available / unit);
+  });
+  const held = historical.rewardLiability;
   check(
-    code &&
-      keccak256(code) === proof.codeHash &&
-      escrow === 0n &&
-      credits === 0n &&
-      held === 18n * unit &&
-      rewards === held,
+    historical.paymentEscrow === 0n && historical.creditLiability === 0n && held === 18n * unit,
     "WRONG_BALANCE",
   );
+
+  // Only an explicit archive limitation permits reconstruction. Timeouts,
+  // missing receipts and contradictory historical values remain failures.
+  let pruned = false;
+  async function archive<T>(query: Promise<T>): Promise<T | null> {
+    try {
+      return await query;
+    } catch (error) {
+      if (
+        !(error instanceof BaseError) ||
+        !/missing trie node|historical state (?:is )?(?:not available|unavailable|pruned)|state has been pruned|no state available for block/i.test(
+          error.details ?? "",
+        )
+      )
+        throw error;
+      pruned = true;
+      return null;
+    }
+  }
+  const [authority, mode, code, balance, escrow, rewards, credits, budgets] = await Promise.all([
+    archive(client.readContract({ ...at, abi: checkoutAbi, functionName: "PERMIT_SIGNER" })),
+    archive(client.readContract({ ...at, abi: checkoutAbi, functionName: "MODE" })),
+    archive(client.getCode(at)),
+    archive(client.getBalance(at)),
+    archive(client.readContract({ ...at, abi: liabilities, functionName: "paymentEscrow" })),
+    archive(client.readContract({ ...at, abi: liabilities, functionName: "rewardLiability" })),
+    archive(client.readContract({ ...at, abi: liabilities, functionName: "creditLiability" })),
+    Promise.all(
+      campaigns.map(({ campaignId }) =>
+        archive(
+          client.readContract({
+            ...at,
+            abi: checkoutAbi,
+            functionName: "campaign",
+            args: [campaignId],
+          }),
+        ),
+      ),
+    ),
+  ]);
+  check(
+    (authority === null || authority === signer) && (mode === null || mode === 0),
+    "WRONG_AUTHORITY",
+  );
+  check(
+    (code === null || (code && keccak256(code) === proof.codeHash)) &&
+      (escrow === null || escrow === 0n) &&
+      (credits === null || credits === 0n) &&
+      (balance === null || balance === held) &&
+      (rewards === null || rewards === held),
+    "WRONG_BALANCE",
+  );
+  for (const [i, value] of budgets.entries()) {
+    if (value === null) continue;
+    const [, budget] = value;
+    const campaign = historical.campaigns[i];
+    check(
+      campaign &&
+        budget.reserved === 0n &&
+        budget.available === campaign.available &&
+        budget.finalized === campaign.finalized,
+      "WRONG_BUDGET",
+    );
+  }
   const fees = await Promise.all(
-    [owner, buyer, second].map(async (wallet, i) => {
-      const [before, after] = await Promise.all(
-        [start, end].map((blockNumber) => client.getBalance({ address: wallet, blockNumber })),
-      );
-      // Net transfers exclude gas. This run uses three dedicated senders.
-      const net = [-38n, 15n, 5n][i]! * unit;
-      const fee = before! + net - after!;
+    (
+      [
+        [owner, -38n, 7n],
+        [buyer, 15n, 6n],
+        [second, 5n, 1n],
+      ] as const
+    ).map(async ([wallet, net, feeUnits]) => {
+      const [before, after] = await Promise.all([
+        archive(client.getBalance({ address: wallet, blockNumber: start })),
+        archive(client.getBalance({ address: wallet, blockNumber: end })),
+      ]);
+      if (before === null || after === null) return null;
+      const fee = before + net * unit - after;
       check(fee >= 0n, "WRONG_WALLET_DELTA");
-      if (checkpoint) check(fee === [7n, 6n, 1n][i]! * unit, "WRONG_HUB_FEE");
+      if (checkpoint) check(fee === feeUnits * unit, "WRONG_HUB_FEE");
       return fee;
     }),
   );
+  let currentBlock = tip.number;
+  let current: bigint;
+  if (pruned) {
+    // Establish that no transaction affecting this contract was omitted from
+    // the run. Reconcile all subsequent events against current views separately.
+    const observed = await client.getLogs({ address, fromBlock: start + 1n, toBlock: end });
+    const merged = uniqueLogs(address, [...observed, ...logs]);
+    check(
+      merged.length === logs.length && merged.length === uniqueLogs(address, observed).length,
+      "INCOMPLETE_HISTORY",
+    );
+    const latest = await reconcile(
+      {
+        pin: {
+          contract: address,
+          signer,
+          codeHash: proof.codeHash,
+          deployment: deployment.hash,
+          deploymentBlock: deployment.block,
+        },
+        transport,
+        path: ":memory:",
+        confirmations: 1,
+        ...(checkpoint ? { checkpoint } : {}),
+      },
+      "rebuild",
+    );
+    check(latest.height >= end, "HEAD_BEHIND_PROOF");
+    currentBlock = latest.height;
+    current = latest.balance;
+  } else {
+    current = await client.getBalance({ address, blockNumber: tip.number });
+    check((await client.getBlock({ blockNumber: tip.number })).hash === tip.hash, "REORG");
+  }
   check((await client.getBlock({ blockNumber: end })).hash === logs.at(-1)?.blockHash, "REORG");
   return {
     chainId,
@@ -363,9 +458,10 @@ export async function verify(
     orders: [refund.status, sale.status],
     receipts: [publicReceiptV1(refund, blocks), publicReceiptV1(sale, blocks)],
     withdrawalsUmec: expected.withdrawals,
-    gasDebits: fees.map(String),
+    historicalState: pruned ? "reconstructed" : "archive",
+    gasDebits: fees.includes(null) ? null : fees.map(String),
     heldUmec: String(held / unit),
-    currentBlock: String(tip.number),
+    currentBlock: String(currentBlock),
     currentBalanceEvm: String(current),
   };
 }

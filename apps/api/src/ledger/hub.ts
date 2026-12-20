@@ -1,21 +1,18 @@
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
 import { isHash, zeroHash, type Address, type Transport } from "viem";
 import { hubBlockOne, hubTransport, chainId } from "../../scripts/me/network.ts";
-import { abiHash } from "../../scripts/me/proof.ts";
+import { abiHash, recordedProof } from "../../scripts/me/proof.ts";
 import { invariant } from "./project.ts";
 import { reconcile, type Pin } from "./sync.ts";
 
 function recordedDeployment(): Pin {
-  const evidence = JSON.parse(
-    readFileSync(new URL("../../scripts/me/testnet.json", import.meta.url), "utf8"),
-  );
+  const evidence = recordedProof();
   const [deploy] = evidence.transactions;
   invariant(
     evidence.chainId === chainId &&
       evidence.mode === "wallet" &&
       evidence.abiHash === abiHash &&
-      deploy.step === "deploy",
+      deploy?.step === "deploy",
   );
   return {
     contract: evidence.contract,

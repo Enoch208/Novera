@@ -46,7 +46,24 @@ export function report(result: Run, commit: string) {
   const total = (values: string[]) => String(values.reduce((sum, v) => sum + BigInt(v), 0n));
   const retained = amount(total(paid.map((r) => r.price)));
   const spent = amount(total(paid.map((r) => r.reward)));
-  const gas = formatUnits(BigInt(total(gasDebits)), String(evmUnitsPerUmec).length - 1);
+  const gas = gasDebits
+    ? formatUnits(BigInt(total(gasDebits)), String(evmUnitsPerUmec).length - 1)
+    : null;
+  const fees =
+    gas === null
+      ? "Historical wallet fees are unavailable."
+      : "The three sending wallets paid " +
+        gas +
+        " in network fees across " +
+        String(verifiedTransactions) +
+        " transactions.";
+  const basis =
+    result.historicalState === "reconstructed"
+      ? "Reconstructed from confirmed logs. Current balances were checked separately."
+      : "Historical balances verified against archived state.";
+  const start = rows[0];
+  const finish = rows.at(-1);
+  if (!start || !finish) throw Error("Incomplete receipt timeline");
   const table = (head: string[], values: (string | number)[][]) =>
     "<table><thead><tr>" +
     head.map((h) => "<th>" + escape(h) + "</th>").join("") +
@@ -61,7 +78,7 @@ export function report(result: Run, commit: string) {
 <title>Novera · Historical testnet settlement</title>
 <style>body{font:16px/1.55 system-ui;color:#1b2b2a;margin:3% auto;padding:0 4%;max-width:960px}h1,h2{line-height:1.15}h2{margin-top:2em}strong{color:#006651}code,td{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #ccd4d4;padding:.6em .3em;vertical-align:top}thead{background:#edf5f2}tr{break-inside:avoid}small{display:block;font:12px/1.6 monospace;overflow-wrap:anywhere}@media print{section{break-before:page}}</style>
 <main><strong>HISTORICAL RECORD · INTERNAL TESTNET REHEARSAL</strong>
-<h1>Novera settlement</h1><p>${escape(rows[0]!.time)} to ${escape(rows.at(-1)!.time)} · Meta Earth Hub · Chain ${chainId}</p>
+<h1>Novera settlement</h1><p>${escape(start.time)} to ${escape(finish.time)} · Meta Earth Hub · Chain ${String(chainId)}</p><p>${basis}</p>
 <p>One wallet paid for two orders from the same merchant. The first refund released the reward reservation. The second order settled after the pickup hold and earned a referral reward.</p>
 ${table(
   ["Offer", "Outcome", "Buyer paid", "Reward spent", "Budget left"],
@@ -70,10 +87,10 @@ ${table(
     r.status,
     amount(r.price),
     r.status === "finalized" ? amount(r.reward) : "0",
-    availableUmec[i]!,
+    availableUmec[i] ?? "",
   ]),
 )}
-<p>All amounts use testnet umec. The merchant retained ${retained} in sales, spent ${spent} in rewards and left ${escape(heldUmec)} in the contract. The three sending wallets paid ${gas} in network fees across ${verifiedTransactions} transactions.</p>
+<p>All amounts use testnet umec. The merchant retained ${retained} in sales, spent ${spent} in rewards and left ${escape(heldUmec)} in the contract. ${fees}</p>
 <h2>Completed withdrawals</h2>
 ${table(
   ["Recipient", "Amount", "Withdrawal transaction"],
@@ -90,11 +107,17 @@ ${table(
 <section><h2>Historical event sequence</h2><p>Credits record amounts owed. Withdrawals record completed transfers.</p>
 ${table(
   ["Offer", "Time", "Event", "Block / log", "Transaction"],
-  rows.map((row) => [row.offer, row.time, row.event, row.block + " / " + row.logIndex, row.tx]),
+  rows.map((row) => [
+    row.offer,
+    row.time,
+    row.event,
+    row.block + " / " + String(row.logIndex),
+    row.tx,
+  ]),
 )}</section></main></html>`;
   const csv =
     [
-      "network,chain_id,participation,through_block,paid,picked_up,refunded,finalized,withdrawals,retained_umec,reward_umec,fees_umec",
+      "network,chain_id,participation,through_block,paid,picked_up,refunded,finalized,withdrawals,retained_umec,reward_umec,fees_umec,historical_state",
       [
         "testnet",
         chainId,
@@ -108,6 +131,7 @@ ${table(
         retained,
         spent,
         gas,
+        result.historicalState,
       ].join(","),
     ].join("\r\n") + "\r\n";
   return { html, csv };

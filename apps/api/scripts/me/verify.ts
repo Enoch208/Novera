@@ -1,33 +1,35 @@
-import { readFile } from "node:fs/promises";
 import { hubBlockOne, hubTransport, SettlementFailure } from "./network.ts";
-import { verify } from "./proof.ts";
+import { recordedProof, verify } from "./proof.ts";
 
 // Public evidence only. Never read .env.me, the API database, or wallet keys.
 try {
-  const evidence = JSON.parse(await readFile(new URL("./testnet.json", import.meta.url), "utf8"));
-  const result = await verify(evidence, hubTransport(), hubBlockOne);
+  const result = await verify(recordedProof(), hubTransport(), hubBlockOne);
   if (process.argv.includes("--export")) {
     const { exportRun } = await import("./export.ts");
     await exportRun(result);
   }
   const { receipts, ...summary } = result;
-  console.table(
-    receipts.map((r) => ({
-      order: r.status,
-      events: r.timeline.length,
-      withdrawals: r.credits.filter((c) => c.withdrawn).length,
-    })),
+  const rows = receipts.map((r) =>
+    [r.status, r.timeline.length, r.credits.filter((c) => c.withdrawn).length].join("\t"),
   );
-  console.log(JSON.stringify(summary, null, 2));
+  process.stdout.write(
+    ["Order\tEvents\tWithdrawals", ...rows, JSON.stringify(summary, null, 2), ""].join("\n"),
+  );
+  if (result.historicalState !== "archive") {
+    process.stderr.write(
+      "Historical state was pruned. Only the reconstructed run and current state were checked.\n",
+    );
+    process.exitCode = 2;
+  }
 } catch (error) {
-  if (error instanceof SettlementFailure) {
-    console.error(error.message);
+  if (
+    error instanceof SettlementFailure ||
+    (error instanceof Error && error.message === "LEDGER_MISMATCH")
+  ) {
+    process.stderr.write(error.message + "\n");
     process.exitCode = 1;
   } else {
-    console.error(
-      "Could not complete live verification.",
-      error instanceof Error ? error.name : "",
-    );
+    process.stderr.write("Could not complete live verification.\n");
     process.exitCode = 2;
   }
 }

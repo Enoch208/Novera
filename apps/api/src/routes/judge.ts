@@ -1,13 +1,10 @@
-import { readFile } from "node:fs/promises";
 import { Hono } from "hono";
-import { verify } from "../../scripts/me/proof.ts";
+import { verify, recordedProof } from "../../scripts/me/proof.ts";
 import { hubBlockOne, hubTransport, SettlementFailure } from "../../scripts/me/network.ts";
 import { limitAttempts, type Env } from "./guards.ts";
 
 async function checkRun() {
-  const manifest = JSON.parse(
-    await readFile(new URL("../../scripts/me/testnet.json", import.meta.url), "utf8"),
-  );
+  const manifest = recordedProof();
   const result = await verify(manifest, hubTransport(), hubBlockOne, false);
   const {
     chainId,
@@ -25,7 +22,14 @@ async function checkRun() {
     chainId,
     contract,
     mode: "wallet",
-    historical: { endBlock, verifiedTransactions, receipts, availableUmec, heldUmec },
+    historical: {
+      basis: result.historicalState,
+      endBlock,
+      verifiedTransactions,
+      receipts,
+      availableUmec,
+      heldUmec,
+    },
     observed: { currentBlock, currentBalanceEvm, checkedAt: new Date().toISOString() },
     verify: "pnpm verify:me",
     sandbox: ["pnpm install --frozen-lockfile", "pnpm check:checkout", "pnpm check:me-funding"],
@@ -54,11 +58,19 @@ export function judgeRoutes(read = checkRun, now = Date.now) {
           });
         await inflight;
       }
-      return c.json({ status: "verified", ...previous });
+      if (!previous) throw Error("Evidence unavailable");
+      return c.json({
+        status: previous.historical.basis === "archive" ? "verified" : "reconstructed",
+        ...previous,
+      });
     } catch (error) {
       return c.json(
         {
-          status: error instanceof SettlementFailure ? "mismatch" : "unavailable",
+          status:
+            error instanceof SettlementFailure ||
+            (error instanceof Error && error.message === "LEDGER_MISMATCH")
+              ? "mismatch"
+              : "unavailable",
           lastVerifiedAt: previous?.observed.checkedAt ?? null,
         },
         503,

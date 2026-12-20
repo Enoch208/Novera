@@ -140,6 +140,11 @@ await withAnvil(chain.id, async (port) => {
   const open = (secret?: Hex) =>
     createCheckout({ ...setup, identity: identityPolicy(address, secret, resolve) });
   let api = open(key);
+  const recovered = createCheckout({
+    ...setup,
+    path: ":memory:",
+    identity: identityPolicy(address, undefined, resolve),
+  });
   try {
     const campaign = campaignInput.parse({
       item: "Lunch",
@@ -318,10 +323,10 @@ await withAnvil(chain.id, async (port) => {
     const cancelledId = latest.permit.orderId;
     const expiredId = missed.permit.orderId;
     const exit = async (wallet: PrivateKeyAccount, operation: SettlementAction, id: Hex) => {
-      const { transaction } = await api.preflight(wallet.address, operation, id);
+      const { transaction } = await recovered.preflight(wallet.address, operation, id);
       const { transactionHash: hash } = await pay(wallet, transaction);
-      const { trackingId } = await api.track(wallet.address, hash, { operation, id, hash });
-      const tracked = await api.tracked(wallet.address, trackingId);
+      const { trackingId } = await recovered.track(wallet.address, hash, { operation, id, hash });
+      const tracked = await recovered.tracked(wallet.address, trackingId);
       assert.equal(tracked.status, "confirmed");
       assert.equal(tracked.hash, hash);
     };
@@ -331,6 +336,25 @@ await withAnvil(chain.id, async (port) => {
       assert.deepEqual([available, reserved, reclaimed], [free, held, recovered]);
     };
     outage = true;
+    // A clean installation can derive exit rights from the verified ledger
+    // without a tag key, identity lookup, or local checkout history.
+    assert.equal(recovered.attempts(buyer.address).items.length, 0);
+    await assert.rejects(recovered.order(buyer.address, cancelledId), /ORDER_UNKNOWN/);
+    await assert.rejects(recovered.preflight(branch.address, "close", c.id), /CAMPAIGN_UNKNOWN/);
+    await assert.rejects(
+      recovered.preflight(branch.address, "cancel", cancelledId),
+      /ORDER_UNKNOWN/,
+    );
+    await assert.rejects(recovered.preflight(other.address, "cancel", cancelledId), /BUYER_ONLY/);
+    await assert.rejects(recovered.preflight(buyer.address, "refund", cancelledId), /SELLER_ONLY/);
+    await assert.rejects(
+      recovered.track(branch.address, "invalid-attempt", {
+        operation: "cancel",
+        id: cancelledId,
+        hash: zeroHash,
+      }),
+      /ORDER_UNKNOWN/,
+    );
     await exit(other, "close", c.id);
     await budget("6", "4", "0");
     await exit(other, "reclaimAvailable", c.id);
@@ -412,9 +436,11 @@ await withAnvil(chain.id, async (port) => {
         staleEnrollmentBlocked: true,
         closedOfferReclaims: 3,
         offlineExits: true,
+        recoveredFromLedger: true,
       }) + "\n",
     );
   } finally {
+    recovered.close();
     api.close();
     await rm(dir, { recursive: true, force: true });
   }

@@ -9,6 +9,7 @@ import {
   freezeDraft,
   type OfferDraft,
   type TransactionInput,
+  type SettlementAction,
   hashCampaignTerms,
   merchantPermitData,
   metaEarthTestnetId,
@@ -390,6 +391,36 @@ export function createCheckout({
     return result;
   }
 
+  // Recover only the authority to act on an existing on-chain position.
+  // Private quotes, pickup notes and sharing consent stay in the local store.
+  async function requireActor(wallet: Address, operation: SettlementAction, id: Hex) {
+    if (operation === "withdraw" || operation === "expirePickup" || operation === "finalize")
+      return;
+    const campaign = operation === "close" || operation === "reclaimAvailable";
+    let role: string | undefined;
+    try {
+      if (campaign) {
+        if (store.campaign(id).owner !== wallet) throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
+        return;
+      }
+      const purchase = store.purchase(id, wallet);
+      role =
+        purchase.wallet === wallet ? "buyer" : purchase.seller === wallet ? "seller" : "referrer";
+    } catch (error) {
+      if (!statement || !(error instanceof CheckoutError) || error.status !== 404) throw error;
+      const confirmed = await statement(wallet);
+      if (campaign) {
+        if (confirmed.campaigns.some((c) => c.campaignId === id)) return;
+        throw error;
+      }
+      role = confirmed.orders.find((o) => o.orderId === id)?.role;
+      if (!role) throw error;
+    }
+    if (operation === "refund") {
+      if (role !== "seller") throw new CheckoutError(403, "SELLER_ONLY");
+    } else if (role !== "buyer") throw new CheckoutError(403, "BUYER_ONLY");
+  }
+
   async function preflight(wallet: Address, operation: TransactionInput["operation"], id: Hex) {
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     if (operation === "fund" || operation === "pay") {
@@ -437,37 +468,20 @@ export function createCheckout({
         blockNumber: snapshot.blockNumber,
       });
       if (payee !== wallet || amount === 0n) throw new CheckoutError(404, "CREDIT_UNKNOWN");
-    } else if (operation === "close" || operation === "reclaimAvailable") {
-      if (store.campaign(id).owner !== wallet) throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
-    } else if (operation !== "expirePickup" && operation !== "finalize") {
-      store.purchase(id, wallet);
-    }
+    } else await requireActor(wallet, operation, id);
     // Anyone may advance a due order. Simulation checks the on-chain
     // deadline without granting the caller access to the private order.
     return simulate(client, action(wallet, address, operation, id).transaction, snapshot);
   }
 
   function track(wallet: Address, key: string, input: TransactionInput) {
-    return store.once({ wallet, key, operation: "track", input }, () => {
+    return store.once({ wallet, key, operation: "track", input }, async () => {
       const { operation, id: subject, hash } = input;
       if (operation === "fund" || operation === "pay") {
         store.intent(subject, wallet, operation);
         return () => store.track(subject, hash, id());
       }
-      if (operation === "close" || operation === "reclaimAvailable") {
-        if (store.campaign(subject).owner !== wallet)
-          throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
-      } else if (
-        operation !== "withdraw" &&
-        operation !== "expirePickup" &&
-        operation !== "finalize"
-      ) {
-        const purchase = store.purchase(subject, wallet);
-        if ((operation === "confirmPickup" || operation === "cancel") && purchase.wallet !== wallet)
-          throw new CheckoutError(403, "BUYER_ONLY");
-        if (operation === "refund" && purchase.seller !== wallet)
-          throw new CheckoutError(403, "SELLER_ONLY");
-      }
+      await requireActor(wallet, operation, subject);
       // A wallet may submit its hash while the RPC is still unaware of it.
       // This reference conveys no payment status or right to a credit.
       return () => store.trackAction(wallet, operation, subject, hash, id());

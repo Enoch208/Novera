@@ -3,10 +3,14 @@ import { recordedHistory } from "./history.ts";
 import { formatUnits } from "viem";
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
-import { evmUnitsPerUmec } from "@novera/protocol";
+import { type PublicReceiptV1, evmUnitsPerUmec } from "@novera/protocol";
 import type { verify } from "./proof.ts";
 
 type Run = Awaited<ReturnType<typeof verify>>;
+type ExportData = Omit<Run, "orders" | "receipts"> & {
+  orders: string[];
+  receipts: (Run["receipts"][number] | PublicReceiptV1)[];
+};
 const utc = (timestamp: string) =>
   new Date(Number(timestamp) * 1000).toISOString().replace("T", " ").replace(".000Z", " UTC");
 function amount(value: string) {
@@ -22,7 +26,7 @@ function escape(value: unknown) {
     .replaceAll('"', "&quot;");
 }
 
-export function report(result: Run, commit: string) {
+export function report(result: ExportData, commit: string) {
   const {
     contract,
     chainId,
@@ -138,14 +142,17 @@ ${table(
     ].join("\r\n") + "\r\n";
   return { html, csv };
 }
-export async function exportRun(result: Run) {
-  const dir = new URL("../../evidence/", import.meta.url);
-  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+export const evidenceDir = new URL("../../evidence/", import.meta.url);
+export function revision() {
+  return execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: new URL(".", import.meta.url),
     encoding: "utf8",
   }).trim();
+}
+
+export function exportFiles(result: ExportData, commit: string, verifiedUtc: string) {
   const { html, csv } = report(result, commit);
-  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const history = recordedHistory();
   const files = [
     ["settlement.html", html],
     ["metrics.csv", csv],
@@ -153,13 +160,12 @@ export async function exportRun(result: Run) {
       "receipts.json",
       JSON.stringify({ commit, participation: "internal", ...result }, null, 2) + "\n",
     ],
-    ["history.json", JSON.stringify(recordedHistory(), null, 2) + "\n"],
+    ["history.json", JSON.stringify(history, null, 2) + "\n"],
   ] as const;
-  const history = recordedHistory();
   const manifest = {
     schemaVersion: 1,
     commit,
-    verifiedUtc: new Date().toISOString(),
+    verifiedUtc,
     network: history.network,
     chainId: history.chainId,
     contract: history.contract,
@@ -178,10 +184,13 @@ export async function exportRun(result: Run) {
       sha256: createHash("sha256").update(data).digest("hex"),
     })),
   };
-  for (const [file, contents] of [
-    ...files,
-    ["manifest.json", JSON.stringify(manifest, null, 2) + "\n"] as const,
-  ]) {
-    await writeFile(new URL(file, dir), contents, { mode: 0o600 });
+  return [...files, ["manifest.json", JSON.stringify(manifest, null, 2) + "\n"] as const] as const;
+}
+
+export async function exportRun(result: Run) {
+  const files = exportFiles(result, revision(), new Date().toISOString());
+  await mkdir(evidenceDir, { recursive: true, mode: 0o700 });
+  for (const [file, contents] of files) {
+    await writeFile(new URL(file, evidenceDir), contents, { mode: 0o600 });
   }
 }

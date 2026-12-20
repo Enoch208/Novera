@@ -1,5 +1,6 @@
 "use client";
 
+import { useOrderUpdates } from "./use-order-updates";
 import { useHub } from "./hub";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { hash, type Deployment, type Intent } from "@/lib/settlement/offer";
@@ -77,6 +78,12 @@ export function useCheckout(
       : null;
   const needsConsent = app?.mode === "meId" && !saved;
   const me = app?.mode === "meId";
+  useOrderUpdates(
+    app,
+    existing?.session ?? hub?.session,
+    !busy && !action && !message && result?.type === "paid" ? result.order : undefined,
+    setResult,
+  );
 
   useEffect(() => {
     const reset = () => {

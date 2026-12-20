@@ -178,8 +178,13 @@ function OrderDetail({
           )}
           {order.status === "holding" && !ended && !stale && (
             <p className="text-body text-sm">
-              The shop can still issue a full refund. Once the window closes, refresh to finalize
-              the order.
+              The shop can still issue a full refund. After the deadline, anyone can finalize the
+              sale. This page checks for updates.
+            </p>
+          )}
+          {order.status === "holding" && ended && (
+            <p role="status" className="text-body text-sm">
+              The sale still needs a transaction. Anyone can finalize it and pay the network fee.
             </p>
           )}
           {order.credits.map((c) => (

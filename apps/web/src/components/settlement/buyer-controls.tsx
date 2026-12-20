@@ -30,7 +30,10 @@ export function BuyerControls({
         <p className="text-body text-sm">
           Pickup confirmed. The return window{" "}
           {order.actions.some((a) => a.method === "finalize") ? "closed" : "closes"} at{" "}
-          {when(order.pickup.unlockAt)}.
+          {when(order.pickup.unlockAt)}.{" "}
+          {order.actions.some((a) => a.method === "finalize")
+            ? "Anyone can finalize the sale and pay the network fee."
+            : "After that, anyone can finalize the sale. This page checks for updates."}
         </p>
       )}
       {order.status === "finalized" && (

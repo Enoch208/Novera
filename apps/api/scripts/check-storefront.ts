@@ -26,6 +26,7 @@ import {
 import { foundry } from "viem/chains";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { z } from "zod";
+import { keeperDeployment, runKeeper } from "./me/finalization.ts";
 import { withAnvil } from "../../../scripts/anvil.ts";
 import { createApi } from "../src/app.ts";
 import { createCheckout } from "../src/checkout/service.ts";
@@ -55,11 +56,13 @@ const tx = z.object({
 type Bridge = { requestFixture: (input: unknown) => Promise<unknown> };
 
 for (const [mode, scenario, width] of [
+  ["meId", "keeper", 390],
   ["wallet", "cancel", 390],
   ["meId", "finalize", 360],
   ["wallet", "refund", 1440],
   ["wallet", "expire", 768],
 ] as const) {
+  const kept = scenario === "finalize" || scenario === "keeper";
   const exercise = async (port: number) => {
     const transport = http("http://127.0.0.1:" + String(port), { retryCount: 0 });
     const rpc = createTestClient({
@@ -598,13 +601,43 @@ for (const [mode, scenario, width] of [
             customer.approve("confirmPickup");
             await customer.click("I received my item");
             await customer.wait("Pickup confirmed");
+            if (scenario === "keeper") {
+              await operator.click("Refresh order");
+              await operator.wait("This page checks for updates");
+            }
             await rpc.increaseTime({ seconds: 6 });
             await rpc.mine({ blocks: 2 });
-            await customer.click("Refresh order");
-            await customer.click("Finalize order");
-            await customer.wait("Approve settlement");
-            customer.approve("finalize");
-            await customer.click("Approve settlement");
+            if (scenario === "keeper") {
+              const keeper = account();
+              await rpc.setBalance({ address: keeper.address, value: 10n ** 20n });
+              const result = await runKeeper({
+                target: keeperDeployment({
+                  NOVERA_SETTLEMENT_ADDRESS: address,
+                  NOVERA_PERMIT_SIGNER_ADDRESS: signer.address,
+                  NOVERA_DEPLOYMENT_TX: deploy,
+                  NOVERA_DEPLOYMENT_BLOCK: String(blockNumber),
+                  NOVERA_RUNTIME_CODE_HASH: pin.codeHash,
+                  NOVERA_ELIGIBILITY_MODE: mode,
+                }),
+                transport,
+                checkpoint: pin.checkpoint,
+                account: keeper,
+                maxGasPrice: 10n ** 11n,
+                ledgerPath: ":memory:",
+                journalPath: ":memory:",
+              });
+              assert("sent" in result && result.sent === 1 && result.mode === mode);
+              await rpc.mine({ blocks: 1 });
+              await operator.page.getByRole("button", { name: "Withdraw proceeds" }).waitFor();
+              assert.equal(operator.count(), 0);
+              assert.equal(await rpc.getTransactionCount({ address: keeper.address }), 1);
+            } else {
+              await customer.click("Refresh order");
+              await customer.click("Finalize order");
+              await customer.wait("Approve settlement");
+              customer.approve("finalize");
+              await customer.click("Approve settlement");
+            }
             await customer.wait("Sale finalized");
           }
           await shop.click("Refresh budget");
@@ -681,18 +714,15 @@ for (const [mode, scenario, width] of [
           }
           await operator.page.locator("main a[href='/merchant']").first().click();
           await operator.page.getByText("Campaign report", { exact: true }).click();
-          await operator.wait(scenario === "finalize" ? "1 of 1 paid" : "0 of 1 paid");
-          assert.equal(await rate.innerText(), scenario === "finalize" ? "10×" : "—");
+          await operator.wait(kept ? "1 of 1 paid" : "0 of 1 paid");
+          assert.equal(await rate.innerText(), kept ? "10×" : "—");
           await operator.page.getByText("Activity and withdrawals", { exact: true }).click();
           const metric = (label: string) =>
             operator.page.getByText(label, { exact: true }).locator("..").locator("dd").innerText();
-          assert.equal(await metric("Rewards withdrawn"), scenario === "finalize" ? "1" : "0");
-          assert.equal(await metric("Refunds withdrawn"), scenario === "finalize" ? "0" : "1");
-          assert.equal(
-            await metric("Reward per kept order"),
-            scenario === "finalize" ? "2 umec" : "—",
-          );
-          if (scenario === "finalize") {
+          assert.equal(await metric("Rewards withdrawn"), kept ? "1" : "0");
+          assert.equal(await metric("Refunds withdrawn"), kept ? "0" : "1");
+          assert.equal(await metric("Reward per kept order"), kept ? "2 umec" : "—");
+          if (kept) {
             assert.equal(await metric("Sales withdrawn"), "0");
             await operator.wait("Proceeds available");
             await operator.page.locator("main a[href^='/orders/']").first().click();
@@ -723,8 +753,11 @@ for (const [mode, scenario, width] of [
           await operator.wait("Connect your wallet");
           assert.equal(await operator.page.getByText("Payment details").count(), 0);
           assert.equal(shop.count(), 4);
-          assert.equal(customer.count(), 4);
-          assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 3);
+          assert.equal(customer.count(), scenario === "keeper" ? 3 : 4);
+          assert.equal(
+            await rpc.getTransactionCount({ address: buyer.address }),
+            scenario === "keeper" ? 2 : 3,
+          );
           assert.deepEqual(errors, []);
           process.stdout.write(
             JSON.stringify({

@@ -1,4 +1,4 @@
-import { matchHistory } from "./history.ts";
+import { matchHistory, replayPath, testnetExplorer } from "./history.ts";
 import { hubBlockOne, hubTransport, SettlementFailure } from "./network.ts";
 import { recordedProof, verify } from "./proof.ts";
 
@@ -15,8 +15,26 @@ try {
   const rows = receipts.map((r) =>
     [r.status, r.timeline.length, r.credits.filter((c) => c.withdrawn).length].join("\t"),
   );
+  const port = process.env.PORT ?? "8740";
+  const local =
+    /^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535 ? "http://127.0.0.1:" + port : "";
   process.stdout.write(
-    ["Order\tEvents\tWithdrawals", ...rows, JSON.stringify(summary, null, 2), ""].join("\n"),
+    [
+      "Check\tResult",
+      "Chain and contract\tverified",
+      "Calls, receipts and event order\tverified",
+      "Campaign balances\t" + result.historicalState,
+      "Network fees\t" + (result.gasDebits ? "verified" : "unavailable"),
+      "Order\tEvents\tWithdrawals",
+      ...rows,
+      "Explorer\t" + testnetExplorer,
+      "Step\tBlock\tHistorical evidence (local API)",
+      ...proof.transactions.map(({ step, block, hash }) =>
+        [step, block, local + replayPath(hash)].join("\t"),
+      ),
+      JSON.stringify(summary, null, 2),
+      "",
+    ].join("\n"),
   );
   if (result.historicalState !== "archive") {
     process.stderr.write(

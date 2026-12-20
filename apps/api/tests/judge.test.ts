@@ -118,3 +118,44 @@ it("checks the archived event order, amounts, actors and private fields before r
   ])
     expect(() => readHistory(value)).toThrow();
 });
+
+it("links the pinned transactions to redacted historical events even during an outage", async () => {
+  const { recordedHistory, replayPath } = await import("../scripts/me/history.ts");
+  const history = recordedHistory();
+  const read = vi.fn(() => Promise.reject(new Error("offline")));
+  const app = judgeRoutes(read);
+  for (const tx of history.transactions) {
+    const path = replayPath(tx.hash);
+    const response = await app.request(path);
+    expect(response.status).toBe(200);
+    const record = (await response.json()) as { events: unknown[]; payouts: unknown[] };
+    expect(record).toMatchObject({
+      status: "historical",
+      transaction: tx,
+      chainId: 400,
+      mode: "wallet",
+    });
+    const events = history.receipts.flatMap((r) =>
+      r.timeline.filter((e) => e.transaction === tx.hash),
+    );
+    expect(record.events).toEqual(events.map(({ name, logIndex }) => ({ name, logIndex })));
+    if (tx.step === "finalize") {
+      expect(record.payouts).toEqual([
+        { event: "CreditIssued", kind: "saleProceeds", amountEvm: "200000000000" },
+        { event: "CreditIssued", kind: "referralReward", amountEvm: "20000000000" },
+      ]);
+    }
+    if (tx.step === "refundWithdrawal")
+      expect(record.payouts).toEqual([
+        { event: "Withdrawal", kind: "buyerRefund", amountEvm: "200000000000" },
+      ]);
+    expect((await app.request(path, { method: "POST" })).status).toBe(404);
+    expect(JSON.stringify(record)).not.toMatch(
+      /buyerTag|orderId|nonce|signature|currentBalance|checkedAt/,
+    );
+  }
+  for (const bad of ["0x123", "0x" + "0".repeat(64)]) {
+    expect((await app.request(replayPath(bad))).status).toBe(404);
+  }
+  expect(read).not.toHaveBeenCalled();
+});

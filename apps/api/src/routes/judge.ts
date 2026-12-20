@@ -1,4 +1,10 @@
-import { matchHistory, recordedHistory } from "../../scripts/me/history.ts";
+import {
+  matchHistory,
+  recordedHistory,
+  replayTransaction,
+  replayPath,
+  testnetExplorer,
+} from "../../scripts/me/history.ts";
 import { Hono } from "hono";
 import { verify, recordedProof } from "../../scripts/me/proof.ts";
 import { hubBlockOne, hubTransport, SettlementFailure } from "../../scripts/me/network.ts";
@@ -55,6 +61,20 @@ export function judgeRoutes(read = checkRun, now = Date.now) {
       return c.json({ status: "unavailable" }, 503);
     }
   });
+  app.get("/judge/replay/:hash", limitAttempts(120), (c) => {
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Cache-Control", "no-store");
+    const hash = c.req.param("hash");
+    if (!/^0x[0-9a-f]{64}$/i.test(hash)) return c.json({ error: "UNKNOWN_TRANSACTION" }, 404);
+    try {
+      const record = replayTransaction(recordedHistory(), hash);
+      if (!record) return c.json({ error: "UNKNOWN_TRANSACTION" }, 404);
+      c.header("Cache-Control", "public, max-age=300");
+      return c.json(record);
+    } catch {
+      return c.json({ status: "unavailable" }, 503);
+    }
+  });
   app.get("/judge", limitAttempts(60), async (c) => {
     c.header("Cache-Control", "no-store");
     c.header(
@@ -78,6 +98,12 @@ export function judgeRoutes(read = checkRun, now = Date.now) {
       return c.json({
         status: previous.historical.basis === "archive" ? "verified" : "reconstructed",
         replay: "/judge/replay",
+        explorer: testnetExplorer,
+        transactions: recordedHistory().transactions.map(({ step, hash }) => ({
+          step,
+          hash,
+          replay: replayPath(hash),
+        })),
         ...previous,
       });
     } catch (error) {

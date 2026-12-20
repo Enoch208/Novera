@@ -150,3 +150,44 @@ export function matchHistory(proof: Proof, result: Run) {
     "HISTORICAL_REPLAY_MISMATCH",
   );
 }
+
+// The public explorer's home page and the full transaction hash remain
+// usable independently of the local replay.
+export const testnetExplorer = "https://www.explorer-testnet.me/";
+export const replayPath = (hash: string) => "/judge/replay/" + hash;
+
+export function replayTransaction(history: ReturnType<typeof recordedHistory>, hash: string) {
+  const transaction = history.transactions.find((t) => t.hash === hash.toLowerCase());
+  if (!transaction) return null;
+  const { network, chainId, contract, mode, status, participation, verify } = history;
+  const events = history.receipts.flatMap((receipt) =>
+    receipt.timeline
+      .filter((e) => e.transaction === transaction.hash)
+      .map(({ name, logIndex }) => ({ name, logIndex })),
+  );
+  const payouts = history.receipts.flatMap((r) =>
+    r.credits.flatMap((c) => {
+      const event =
+        c.issued === transaction.hash
+          ? "CreditIssued"
+          : c.withdrawn === transaction.hash
+            ? "Withdrawal"
+            : null;
+      return event ? [{ event, kind: c.kind, amountEvm: c.amount }] : [];
+    }),
+  );
+  return {
+    version: 1,
+    status,
+    network,
+    chainId,
+    contract,
+    mode,
+    participation,
+    transaction,
+    events,
+    payouts,
+    explorer: testnetExplorer,
+    verify,
+  };
+}

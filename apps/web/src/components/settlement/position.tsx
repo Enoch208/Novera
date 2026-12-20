@@ -20,6 +20,7 @@ import { Resource } from "./resource";
 import { useCheckout } from "./use-checkout";
 import { ActionReview, operations } from "./action-review";
 import { CheckoutPanel } from "./checkout-panel";
+import { OrderHistory } from "./order-history";
 import { OrderTools } from "./private-receipt";
 import { MerchantBudget } from "./merchant-budget";
 import { ShareLink } from "./outcome";
@@ -249,33 +250,7 @@ function OrderDetail({
               },
             ]}
           />
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">Transaction history</summary>
-            <div className="mt-4 space-y-3">
-              {(
-                [
-                  ["Payment", order.payment],
-                  ["Pickup", order.pickup],
-                  ["Settlement", order.resolution],
-                  ...order.credits.map(
-                    (c) => [names[c.kind] + " withdrawal", c.withdrawn] as const,
-                  ),
-                ] as const
-              ).map(
-                ([name, proof]) =>
-                  proof && (
-                    <div key={name}>
-                      <p className="text-muted mb-1 text-sm">{name}</p>
-                      <CopyField
-                        label={"Copy " + name + " transaction"}
-                        value={proof.transaction}
-                        copiedMessage="Transaction hash copied"
-                      />
-                    </div>
-                  ),
-              )}
-            </div>
-          </details>
+          <OrderHistory app={app} session={session} order={order} />
         </Card>
       </div>
     </ProductPage>

@@ -12,3 +12,17 @@ AGENTS (*).md
 AGENTS.override.md
 .agents/
 .codex/
+
+# Dependencies and build outputs
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local environment
+.DS_Store
+.env
+.env.*
+!.env.example

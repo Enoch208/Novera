@@ -97,7 +97,23 @@ async function login(base: string, wallet: PrivateKeyAccount) {
 }
 
 await withAnvil(chain.id, async (port) => {
-  const transport = http("http://127.0.0.1:" + String(port), { retryCount: 0, timeout: 5000 });
+  let omitReceiptLogs: Hex | undefined;
+  const transport = http("http://127.0.0.1:" + String(port), {
+    retryCount: 0,
+    timeout: 5000,
+    fetchFn: async (input, init) => {
+      const response = await fetch(input, init);
+      if (omitReceiptLogs && typeof init?.body === "string") {
+        const req = JSON.parse(init.body) as { method: string; params: unknown[] };
+        if (req.method === "eth_getTransactionReceipt" && req.params[0] === omitReceiptLogs) {
+          const body = (await response.json()) as { result: { logs: unknown[] } };
+          body.result.logs = [];
+          return Response.json(body);
+        }
+      }
+      return response;
+    },
+  });
   const client = createTestClient({
     chain,
     mode: "anvil",
@@ -487,6 +503,12 @@ await withAnvil(chain.id, async (port) => {
     assert.equal((await publicRead()).credits[0]?.withdrawn, null);
     const refundPaid = await execute(order, buyer, firstPath, "withdraw");
     await client.mine({ blocks: 1 });
+    // The transaction still appears in its block and the log query still
+    // returns a withdrawal. A contradictory receipt must stop publication.
+    omitReceiptLogs = refundPaid.transactionHash;
+    const unavailable = await fetch(permalink);
+    assert.equal(unavailable.status, 503);
+    omitReceiptLogs = undefined;
     const proof = await publicRead();
     assert.equal(proof.requiredConfirmations, 2);
     assert.equal(proof.confirmedThrough, String(refundPaid.blockNumber));

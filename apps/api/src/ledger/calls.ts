@@ -4,10 +4,11 @@ import {
   isAddressEqual,
   parseEventLogs,
   type Address,
+  type PublicClient,
   type Transaction,
   type TransactionReceipt,
 } from "viem";
-import { events, invariant, type Mined } from "./project.ts";
+import { events, invariant, uniqueLogs, type Mined } from "./project.ts";
 
 // For a direct call the outer signer, method and native value must match the
 // settlement's events. A smart wallet can forward multiple calls in one tx.
@@ -139,4 +140,37 @@ export function verifySettlementCall(
     default:
       throw Error("LEDGER_MISMATCH");
   }
+}
+
+// Compare a log query with the successful receipt in its canonical block.
+// A query filtered to one order can omit other calls from a smart wallet.
+export async function verifiedEventBlock(
+  client: PublicClient,
+  address: Address,
+  expected: Mined[],
+  scope: "contract" | "order",
+) {
+  const [first] = expected;
+  invariant(first);
+  const { transactionHash: hash, blockNumber } = first;
+  const [receipt, transaction, block] = await Promise.all([
+    client.getTransactionReceipt({ hash }),
+    client.getTransaction({ hash }),
+    client.getBlock({ blockNumber }),
+  ]);
+  invariant(
+    receipt.status === "success" &&
+      receipt.transactionHash === hash &&
+      receipt.blockNumber === blockNumber &&
+      block.number === blockNumber &&
+      block.hash === receipt.blockHash &&
+      block.transactions.includes(hash),
+  );
+  const actual = uniqueLogs(address, receipt.logs);
+  verifySettlementCall(address, transaction, receipt, actual);
+  invariant(
+    (scope === "order" || actual.length === expected.length) &&
+      uniqueLogs(address, [...expected, ...actual]).length === actual.length,
+  );
+  return { blockNumber, timestamp: block.timestamp };
 }

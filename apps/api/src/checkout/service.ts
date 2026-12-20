@@ -573,41 +573,25 @@ export function createCheckout({
     if (height < 0n) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     const block = await client.getBlock({ blockNumber: height });
     const expected = store.purchase(record.purchase, record.buyer);
-    const view = await orderView(client, address, record.buyer, expected, {
-      blockNumber: height,
-      blockHash: block.hash,
-      timestamp: block.timestamp,
-    });
+    const times = new Map<bigint, bigint>();
+    const view = await orderView(
+      client,
+      address,
+      record.buyer,
+      expected,
+      {
+        blockNumber: height,
+        blockHash: block.hash,
+        timestamp: block.timestamp,
+      },
+      times,
+    );
     if (
       !("payment" in view) ||
       view.payment.transaction !== record.payment ||
       view.resolution?.transaction !== record.resolution
     )
       throw new CheckoutError(404, "PROOF_UNKNOWN");
-    const refs = [
-      view.payment,
-      view.pickup,
-      view.resolution,
-      ...view.credits.flatMap((c) => [c.issued, c.withdrawn]),
-    ];
-    const times = new Map<bigint, bigint>();
-    await Promise.all(
-      [...new Set(refs.filter((r) => r !== null).map((r) => BigInt(r.block)))].map(
-        async (blockNumber) => {
-          const block = await client.getBlock({ blockNumber });
-          if (
-            refs.some(
-              (r) =>
-                r && BigInt(r.block) === blockNumber && !block.transactions.includes(r.transaction),
-            )
-          )
-            throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
-          times.set(blockNumber, block.timestamp);
-        },
-      ),
-    );
-    if ((await client.getBlock({ blockNumber: height })).hash !== block.hash)
-      throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     store.published(publicId);
     return {
       ...publicReceiptV1(view, times, profile),

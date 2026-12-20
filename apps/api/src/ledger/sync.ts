@@ -1,4 +1,4 @@
-import { verifySettlementCall } from "./calls.ts";
+import { verifiedEventBlock } from "./calls.ts";
 import { checkoutAbi, metaEarthTestnetId } from "@novera/protocol";
 import { isAddressEqual, keccak256, parseAbi, type Address, type Hex, type Transport } from "viem";
 import { connect, head } from "../../scripts/me/network.ts";
@@ -93,26 +93,9 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
       for (let i = 0; i < transactions.length; i += 5) {
         await Promise.all(
           transactions.slice(i, i + 5).map(async (hash) => {
-            const [receipt, transaction] = await Promise.all([
-              client.getTransactionReceipt({ hash }),
-              client.getTransaction({ hash }),
-            ]);
-            const canonical = await client.getBlock({ blockNumber: receipt.blockNumber });
-            invariant(
-              receipt.status === "success" &&
-                receipt.transactionHash === hash &&
-                receipt.blockNumber >= n &&
-                receipt.blockNumber <= end &&
-                canonical.hash === receipt.blockHash &&
-                canonical.transactions.includes(hash),
-            );
             const expected = page.filter((log) => log.transactionHash === hash);
-            const actual = uniqueLogs(address, receipt.logs);
-            verifySettlementCall(address, transaction, receipt, actual);
-            invariant(
-              actual.length === expected.length &&
-                uniqueLogs(address, [...expected, ...actual]).length === actual.length,
-            );
+            const { blockNumber } = await verifiedEventBlock(client, address, expected, "contract");
+            invariant(blockNumber >= n && blockNumber <= end);
           }),
         );
       }

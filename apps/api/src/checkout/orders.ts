@@ -17,6 +17,8 @@ import {
 } from "viem";
 import { CheckoutError, type openCheckoutStore } from "./store.ts";
 import type { Snapshot } from "./chain.ts";
+import { verifiedEventBlock } from "../ledger/calls.ts";
+import { uniqueLogs } from "../ledger/project.ts";
 import { verifyCall } from "./receipts.ts";
 
 type Purchase = ReturnType<ReturnType<typeof openCheckoutStore>["purchase"]>;
@@ -35,6 +37,7 @@ export async function orderView(
   wallet: Address,
   expected: Purchase,
   snapshot: Snapshot,
+  proofTimes?: Map<bigint, bigint>,
 ) {
   const { blockNumber, blockHash, timestamp } = snapshot;
   const { id, campaignId, referrer, seller, wallet: buyer } = expected;
@@ -91,14 +94,8 @@ export async function orderView(
         }),
       )
     : [];
-  const receipt = orderReceipt(metaEarthTestnetId, address, id, [
-    ...funding,
-    ...payment,
-    ...pickup,
-    ...resolution,
-    ...credits,
-    ...withdrawals,
-  ]);
+  const logs = [...funding, ...payment, ...pickup, ...resolution, ...credits, ...withdrawals];
+  const receipt = orderReceipt(metaEarthTestnetId, address, id, logs);
   consistent(
     receipt &&
       receipt.termsHash === expected.termsHash &&
@@ -122,6 +119,19 @@ export async function orderView(
     blockNumber,
   );
   consistent(proof.status === "confirmed");
+  if (proofTimes) {
+    const events = uniqueLogs(address, logs);
+    const hashes = new Set(events.map((log) => log.transactionHash));
+    // One campaign, payment, pickup, resolution and at most two withdrawals.
+    consistent(hashes.size <= 6 && events.every((log) => log.blockNumber <= blockNumber));
+    await Promise.all(
+      [...hashes].map(async (hash) => {
+        const expected = events.filter((log) => log.transactionHash === hash);
+        const block = await verifiedEventBlock(client, address, expected, "order");
+        proofTimes.set(block.blockNumber, block.timestamp);
+      }),
+    );
+  }
   const actions: ReturnType<typeof action>[] = [];
   const allow = (name: SettlementAction, source = id) =>
     actions.push(action(wallet, address, name, source));

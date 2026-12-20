@@ -199,6 +199,12 @@ export function createCheckoutRoutes(
       await c.var.checkout.tracked(c.var.wallet, campaignIdInput.parse(c.req.param("id"))),
     );
   });
+  app.get("/api/orders/:id/history", limitAttempts(30), authorize, async (c) => {
+    if (new URL(c.req.url).search) return c.json({ error: "INVALID_REQUEST" }, 400);
+    return c.json(
+      await c.var.checkout.history(c.var.wallet, campaignIdInput.parse(c.req.param("id"))),
+    );
+  });
   app.get("/api/orders/:id", ...reads, async (c) => {
     return c.json(
       await c.var.checkout.order(c.var.wallet, campaignIdInput.parse(c.req.param("id"))),

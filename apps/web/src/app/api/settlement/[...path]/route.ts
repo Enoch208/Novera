@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 const post =
   /^(?:auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|referrals\/[A-Za-z0-9_-]{32}\/activity|orders\/(?:quote|0x[\da-fA-F]{64}\/(?:ready|proof(?:\/revoke)?))|transactions)$/;
 const get =
-  /^(?:me\/(?:attempts(?:\/(?:fund|pay)(?:\/0x[\da-fA-F]{64})?)?|settlement(?:\.csv)?|links(?:\/0x[\da-fA-F]{64})?|dashboard\/(?:seller|buyer|referrer))|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|refund|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
+  /^(?:me\/(?:attempts(?:\/(?:fund|pay)(?:\/0x[\da-fA-F]{64})?)?|settlement(?:\.csv)?|links(?:\/0x[\da-fA-F]{64})?|dashboard\/(?:seller|buyer|referrer))|orders\/0x[\da-fA-F]{64}\/history|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|refund|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
 const cookie = "__Host-novera_session";
 const safeHeaders = {
   "Cache-Control": "private, no-store",

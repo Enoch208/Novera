@@ -17,6 +17,7 @@ import {
   permitDomain,
   policyVersion,
   publicReceiptV1,
+  settlementTimeline,
   referralPayee,
   walletBuyerTag,
   walletMerchantScope,
@@ -742,21 +743,20 @@ export function createCheckout({
     });
   }
 
-  async function proof(publicId: string) {
-    const record = store.published(publicId);
+  async function confirmedOrder(wallet: Address, orderId: Hex) {
+    const expected = store.purchase(orderId, wallet);
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
-    // The public timeline is reconstructed at the last confirmed height.
+    // Reconstruct both timelines at the last confirmed height.
     // An in-flight withdrawal cannot make a credit appear paid prematurely.
     const head = await read();
     const height = head.blockNumber - BigInt(confirmations - 1);
     if (height < 0n) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     const block = await client.getBlock({ blockNumber: height });
-    const expected = store.purchase(record.purchase, record.buyer);
     const times = new Map<bigint, bigint>();
     const view = await orderView(
       client,
       address,
-      record.buyer,
+      wallet,
       expected,
       {
         blockNumber: height,
@@ -765,6 +765,33 @@ export function createCheckout({
       },
       times,
     );
+    return { height, times, view };
+  }
+
+  async function history(wallet: Address, orderId: Hex) {
+    const { view, times, height } = await confirmedOrder(wallet, orderId);
+    if (!("payment" in view)) throw new CheckoutError(409, "ORDER_CONFIRMING");
+    const timeline = settlementTimeline(view, times).map((event) => {
+      const credit = view.credits.find((c) => {
+        const ref = event.name === "CreditIssued" ? c.issued : c.withdrawn;
+        return ref?.transaction === event.transaction && ref.logIndex === event.logIndex;
+      });
+      return { ...event, kind: credit?.kind ?? null };
+    });
+    return {
+      chainId,
+      contract: address,
+      mode: profile,
+      orderId,
+      status: view.status,
+      confirmedThrough: String(height),
+      timeline,
+    };
+  }
+
+  async function proof(publicId: string) {
+    const record = store.published(publicId);
+    const { view, times, height } = await confirmedOrder(record.buyer, record.purchase);
     if (
       !("payment" in view) ||
       view.payment.transaction !== record.payment ||
@@ -854,6 +881,7 @@ export function createCheckout({
     publish,
     revoke,
     proof,
+    history,
     statement,
     close() {
       store.close();

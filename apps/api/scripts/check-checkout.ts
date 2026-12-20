@@ -343,6 +343,11 @@ await withAnvil(chain.id, async (port) => {
     const first = await order<Quote>("orders/quote", "quote-first", a);
     assert.equal(first.permit.referrer, referrer.address);
     const firstPath = "orders/" + first.permit.orderId;
+    type History = Awaited<ReturnType<Checkout["history"]>>;
+    const historyPath = firstPath + "/history";
+    await order.get(historyPath, 409);
+    await other.get(historyPath, 404);
+    await order.get(historyPath + "?wallet=" + buyer.address, 400);
     const recoveryPath = "me/attempts/pay/" + first.permit.orderId;
     const unsubmitted = await order.get<Recovery>(recoveryPath);
     assert.equal(unsubmitted.status, "unseen");
@@ -417,6 +422,7 @@ await withAnvil(chain.id, async (port) => {
     );
     assert.equal((await order.get<Recovery>(recoveryPath)).status, "unseen");
     const payment = await submit(buyer, first.transaction);
+    await order.get(historyPath, 409);
     const replacing = await order.get<Recovery>(recoveryPath);
     assert.equal(replacing.status, "confirming");
     assert.equal(replacing.hash, payment.transactionHash);
@@ -443,6 +449,14 @@ await withAnvil(chain.id, async (port) => {
     assert.deepEqual(await merchant(firstPath + "/ready", "mark-again", {}), prepared);
     const active = await order.get<Order>(firstPath);
     assert.equal(active.readyAt, prepared.readyAt);
+    const paidHistory = await order.get<History>(historyPath);
+    assert.deepEqual(
+      paidHistory.timeline.map((e) => e.name),
+      ["OrderPaid"],
+    );
+    assert.equal(paidHistory.timeline[0]?.transaction, payment.transactionHash);
+    assert.deepEqual(await recommend.get<History>(historyPath), paidHistory);
+    assert.deepEqual(await merchant.get<History>(historyPath), paidHistory);
     type Dashboard = Awaited<ReturnType<Checkout["dashboard"]>>;
     const sellerOverview = await merchant.get<Dashboard>("me/dashboard/seller");
     assert(sellerOverview.campaigns.some((c) => c.campaignId === first.permit.campaignId));
@@ -604,6 +618,26 @@ await withAnvil(chain.id, async (port) => {
     assert.equal(proof.confirmedThrough, String(refundPaid.blockNumber));
     assert.equal(proof.credits[0]?.withdrawn, refundPaid.transactionHash);
     assert.equal(proof.status, "refunded");
+    const privateHistory = await order.get<History>(historyPath);
+    assert.deepEqual(
+      privateHistory.timeline.map(({ kind, ...event }) => {
+        assert.equal(
+          kind,
+          ["Withdrawal", "CreditIssued"].includes(event.name) ? "buyerRefund" : null,
+        );
+        return event;
+      }),
+      proof.timeline,
+    );
+    for (const secret of [
+      a.code,
+      shared.publicId,
+      buyer.address,
+      owner.address,
+      referrer.address,
+      first.signature,
+    ])
+      assert(!JSON.stringify(privateHistory).includes(secret));
     assert.deepEqual(
       proof.timeline.map((e: { name: string }) => e.name),
       ["OrderPaid", "PickupConfirmed", "CreditIssued", "OrderResolved", "Withdrawal"],

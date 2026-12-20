@@ -22,10 +22,11 @@ type Options = {
   path: string;
   checkpoint?: Hex;
   confirmations?: number;
+  expectedMode?: 0 | 1;
 };
 
 export async function reconcile(options: Options, mode: "sync" | "rebuild" | "compare" = "sync") {
-  const { pin, transport, path, checkpoint, confirmations = 2 } = options;
+  const { pin, transport, path, checkpoint, confirmations = 2, expectedMode = 0 } = options;
   const { contract: address, codeHash, signer, deployment } = pin;
   const start = BigInt(pin.deploymentBlock);
   const client = connect(transport);
@@ -57,7 +58,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
         (await client.getBlock({ blockNumber: start })).hash === deploy.blockHash &&
         code &&
         keccak256(code) === codeHash &&
-        policy === 0 &&
+        policy === expectedMode &&
         authority === signer,
     );
     let from = start;
@@ -124,7 +125,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
         client.readContract({ ...request, functionName: "reclaimed" }),
       ]);
       invariant(
-        terms.owner === campaign.owner &&
+          terms.owner === campaign.owner &&
           campaign.termsHash === termsHash &&
           closed === campaign.closed &&
           reclaimed === campaign.reclaimed &&
@@ -143,6 +144,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
       ...ledger,
       contract: address,
       chainId: metaEarthTestnetId,
+      policy,
       height,
       hash: block.hash,
       timestamp: block.timestamp,

@@ -1,5 +1,6 @@
 import { identityPolicy } from "../identity/policy.ts";
-import { hubLedger } from "../ledger/hub.ts";
+import { hubBlockOne } from "../../scripts/me/network.ts";
+import { deploymentLedger, deploymentPin } from "../ledger/hub.ts";
 import { fileURLToPath } from "node:url";
 import { eligibilityMode, evmUnitsPerUmec, metaEarthTestnetConfig } from "@novera/protocol";
 import { getAddress, http, isAddress, isHex, zeroAddress } from "viem";
@@ -38,16 +39,20 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
   } catch {
     throw new RangeError("Invalid permit signer.");
   }
+  const policy = eligibilityMode[profile];
+  const pin = deploymentPin(env, address, signer.address, policy);
   return createCheckout({
     address,
     signer,
     webOrigin,
     transport,
     quantum: evmUnitsPerUmec,
-    ...(profile === "wallet"
-      ? { ledger: hubLedger }
-      : { identity: identityPolicy(address, tagKey) }),
+    ledger: deploymentLedger(pin, transport, policy),
+    ...(profile === "meId" ? { identity: identityPolicy(address, tagKey) } : {}),
     path: fileURLToPath(new URL("../../checkout.sqlite", import.meta.url)),
-    read: settlementReader(transport, address, signer.address, eligibilityMode[profile]),
+    read: settlementReader(transport, address, signer.address, policy, {
+      checkpoint: hubBlockOne,
+      codeHash: pin.codeHash,
+    }),
   });
 }

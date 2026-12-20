@@ -7,6 +7,8 @@ import {
   createTestClient,
   defineChain,
   http,
+  keccak256,
+  zeroHash,
   publicActions,
   walletActions,
   type Abi,
@@ -16,6 +18,8 @@ import {
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { withAnvil } from "../../../scripts/anvil.ts";
+import { deploymentPin } from "../src/ledger/hub.ts";
+import { reconcile } from "../src/ledger/sync.ts";
 import { settlementReader } from "../src/checkout/chain.ts";
 import { createCheckout } from "../src/checkout/service.ts";
 import { identityPolicy } from "../src/identity/policy.ts";
@@ -90,13 +94,39 @@ await withAnvil(chain.id, async (port) => {
     settlementReader(transport, address, signer.address)(),
     /SETTLEMENT_MISMATCH/,
   );
+  const checkpoint = (await rpc.getBlock({ blockNumber: 1n })).hash;
+  const codeHash = keccak256((await rpc.getCode({ address }))!);
+  const pin = deploymentPin(
+    {
+      NOVERA_DEPLOYMENT_TX: deployed.transactionHash,
+      NOVERA_DEPLOYMENT_BLOCK: String(deployed.blockNumber),
+      NOVERA_RUNTIME_CODE_HASH: codeHash,
+    },
+    address,
+    signer.address,
+    1,
+  );
+  const config = { transport, path: join(dir, "ledger.sqlite"), pin, confirmations: 1, checkpoint };
+  await assert.rejects(reconcile(config), /LEDGER_MISMATCH/);
+  await assert.rejects(
+    settlementReader(transport, address, signer.address, 1, { checkpoint, codeHash: zeroHash })(),
+    /SETTLEMENT_MISMATCH/,
+  );
+  await assert.rejects(
+    settlementReader(transport, address, signer.address, 1, { checkpoint: zeroHash, codeHash })(),
+    /CHAIN_UNAVAILABLE/,
+  );
   const setup = {
     transport,
     address,
     webOrigin: "https://shop.example",
     signer,
     path,
-    read: settlementReader(transport, address, signer.address, eligibilityMode.meId),
+    ledger: () => reconcile({ ...config, expectedMode: eligibilityMode.meId }),
+    read: settlementReader(transport, address, signer.address, eligibilityMode.meId, {
+      checkpoint,
+      codeHash,
+    }),
   };
   const open = (secret?: Hex) =>
     createCheckout({ ...setup, identity: identityPolicy(address, secret, resolve) });
@@ -219,6 +249,11 @@ await withAnvil(chain.id, async (port) => {
     api.close();
     api = open(key);
     await assert.rejects(api.quote(buyer.address, "restart", b.input), /REWARD_ALREADY_EARNED/);
+    const statement = await api.statement!(seller.address);
+    assert.equal(statement.metrics.finalized, 1);
+    assert.equal(statement.metrics.refunded, 1);
+    assert.equal(statement.campaigns.length, 1);
+    assert.equal((await api.statement!(branch.address)).orders.length, 0);
     const persisted = await readFile(path);
     for (const value of [...identities.values(), "private-new-binding", key, key.slice(2)])
       assert(!persisted.includes(value));

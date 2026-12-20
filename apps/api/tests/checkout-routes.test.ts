@@ -239,3 +239,21 @@ it("rejects unknown policy modes and reuse of the permit key", () => {
     }),
   ).toThrow(RangeError);
 });
+
+it("requires a full deployment pin before enabling a separate checkout", () => {
+  const settings = {
+    NOVERA_SETTLEMENT_ADDRESS: address,
+    NOVERA_PERMIT_SIGNER_KEY: generatePrivateKey(),
+    NOVERA_ELIGIBILITY_MODE: "meId",
+    ME_EVM_RPC_URL: "https://rpc.example",
+  };
+  expect(() => configuredCheckout(origin, settings)).toThrow(/Pin the deployment/);
+  expect(() =>
+    configuredCheckout(origin, {
+      ...settings,
+      NOVERA_DEPLOYMENT_TX: "0x" + "1".repeat(64),
+      NOVERA_DEPLOYMENT_BLOCK: "1e5",
+      NOVERA_RUNTIME_CODE_HASH: "0x" + "2".repeat(64),
+    }),
+  ).toThrow(/Pin the deployment/);
+});

@@ -8,6 +8,7 @@ import {
 import {
   createPublicClient,
   isAddressEqual,
+  keccak256,
   zeroHash,
   type Address,
   type Hex,
@@ -48,13 +49,19 @@ export function settlementReader(
   address: Address,
   signer: Address,
   expectedMode: 0 | 1 = eligibilityMode.wallet,
+  pin?: { checkpoint: Hex; codeHash: Hex },
 ): ReadSnapshot {
   const client = createPublicClient({ transport, cacheTime: 0 });
   return async (offer, buyer, identity) => {
-    const [chainId, head] = await Promise.all([client.getChainId(), client.getBlock()]);
+    const [chainId, head, anchor] = await Promise.all([
+      client.getChainId(),
+      client.getBlock(),
+      pin && client.getBlock({ blockNumber: 1n }),
+    ]);
     const now = BigInt(Math.floor(Date.now() / 1000));
     if (
       chainId !== metaEarthTestnetId ||
+      (pin && anchor?.hash !== pin.checkpoint) ||
       !head.hash ||
       head.timestamp < now - 120n ||
       head.timestamp > now + 30n
@@ -65,11 +72,16 @@ export function settlementReader(
     // Read all fields at one height, then check that its hash is still canonical.
     const blockNumber = head.number;
     const at = { address, abi: checkoutAbi, blockNumber };
-    const [mode, authority] = await Promise.all([
+    const [mode, authority, code] = await Promise.all([
       client.readContract({ ...at, functionName: "MODE" }),
       client.readContract({ ...at, functionName: "PERMIT_SIGNER" }),
+      pin && client.getCode({ address, blockNumber }),
     ]);
-    if (mode !== expectedMode || !isAddressEqual(authority, signer)) {
+    if (
+      (pin && (!code || keccak256(code) !== pin.codeHash)) ||
+      mode !== expectedMode ||
+      !isAddressEqual(authority, signer)
+    ) {
       throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
     }
 

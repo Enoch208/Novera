@@ -40,9 +40,14 @@ function Links({ app, session, initial }: Props & { initial: Page }) {
         <p className="text-body text-sm">Open an invitation from a shop to get your first link.</p>
       )}
       {page.items.slice(0, visible).map((item) => (
-        <details key={item.campaignId} className="py-3">
+        <details key={item.campaignId} className="group py-3">
           <summary className="cursor-pointer font-medium [overflow-wrap:anywhere]">
-            {item.item}
+            <span
+              className="inline-block max-w-[calc(100%-1.5rem)] truncate align-bottom group-open:whitespace-normal"
+              title={item.item}
+            >
+              {item.item}
+            </span>
           </summary>
           <div className="mt-3 max-w-xl">
             <ShareLink url={app.origin + "/r/" + item.code} />

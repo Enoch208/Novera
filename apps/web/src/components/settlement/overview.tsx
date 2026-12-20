@@ -93,7 +93,10 @@ function Offers({ data }: { data: Overview }) {
         <Card key={c.campaignId} className="min-w-0 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="font-display text-2xl font-medium [overflow-wrap:anywhere]">
+              <h2
+                title={c.item ?? "Offer"}
+                className="font-display line-clamp-2 text-2xl font-medium [overflow-wrap:anywhere]"
+              >
                 {c.item ?? "Offer"}
               </h2>
               <p className="text-muted mt-1 font-mono text-xs">{short(c.campaignId)}</p>
@@ -171,7 +174,12 @@ function Orders({ data }: { data: Overview }) {
               className="hover:bg-soft -mx-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-2 py-4"
             >
               <div className="min-w-0 flex-1 basis-44">
-                <p className="font-medium [overflow-wrap:anywhere]">{row.item ?? "Order"}</p>
+                <p
+                  title={row.item ?? "Order"}
+                  className="line-clamp-2 font-medium [overflow-wrap:anywhere]"
+                >
+                  {row.item ?? "Order"}
+                </p>
                 <p className="text-muted mt-1 text-sm">
                   <span className="font-mono">{short(row.orderId)}</span>
                   {row.status === "paid"

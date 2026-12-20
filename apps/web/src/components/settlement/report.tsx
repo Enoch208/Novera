@@ -27,8 +27,14 @@ function Summary({ data }: { data: Overview }) {
             options={data.campaigns.map((c) => ({
               value: c.campaignId,
               label: (
-                <span className="block max-w-full truncate">
-                  {c.item ?? "Offer"} · {short(c.campaignId)}
+                <span
+                  className="flex max-w-[min(56vw,24rem)] items-center gap-2"
+                  title={c.item ?? "Offer"}
+                >
+                  <span className="min-w-0 truncate">{c.item ?? "Offer"}</span>
+                  <span className="text-muted shrink-0 font-mono text-xs">
+                    {short(c.campaignId)}
+                  </span>
                 </span>
               ),
             }))}

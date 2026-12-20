@@ -474,12 +474,13 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
     enrollmentCode(campaignId: Hex, referrer: Address) {
       const current = db
         .prepare(
-          `SELECT l.publicCode FROM referrals r JOIN identity_links l
+          `SELECT r.code,l.publicCode FROM referrals r LEFT JOIN identity_links l
            ON l.scope=r.scope AND l.referral=r.code
          WHERE r.scope=? AND r.campaign=? AND r.referrer=?`,
         )
         .get(scope, campaignId, referrer);
-      return current ? String(current.publicCode) : null;
+      const value = meId ? current?.publicCode : current?.code;
+      return typeof value === "string" ? value : null;
     },
     enroll(
       { campaignId, code, referrer }: Referral,

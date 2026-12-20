@@ -143,6 +143,15 @@ export function createCheckoutRoutes(
       return c.json(c.var.checkout[path](c.var.wallet, before));
     });
   }
+  app.get("/api/me/links/:campaignId", limitAttempts(30), authorize, async (c) => {
+    if (new URL(c.req.url).search) return c.json({ error: "INVALID_REQUEST" }, 400);
+    return c.json(
+      await c.var.checkout.linkDetails(
+        c.var.wallet,
+        campaignIdInput.parse(c.req.param("campaignId")),
+      ),
+    );
+  });
   const recoverable = z.enum(["fund", "pay"]);
   app.get("/api/me/attempts/:operation", ...reads, (c) => {
     const operation = recoverable.parse(c.req.param("operation"));

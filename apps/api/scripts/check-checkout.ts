@@ -399,6 +399,16 @@ await withAnvil(chain.id, async (port) => {
     assert.equal(links.items.length, 1);
     assert.equal(links.items[0]?.code, a.code);
     assert.equal(links.items[0].url, origin + "/r/" + a.code);
+    const savedLink = "me/links/" + links.items[0].campaignId;
+    const details = await recommend.get<Awaited<ReturnType<Checkout["linkDetails"]>>>(savedLink);
+    assert.equal(details.reason, null);
+    assert.equal(details.remainingSlots, "5");
+    assert.equal(details.reward, "2");
+    assert(!JSON.stringify(details).includes(a.code));
+    assert(!Object.hasOwn(details, "pickupNote"));
+    await merchant.get(savedLink, 404);
+    await order.get(savedLink, 404);
+    await recommend.get(savedLink + "?wallet=" + referrer.address, 400);
     assert.equal((await order.get<ReturnType<Checkout["links"]>>("me/links")).items.length, 0);
     await other.get("me/attempts?wallet=" + buyer.address, 400);
     assert.equal(

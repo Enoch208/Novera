@@ -296,6 +296,32 @@ export function createCheckout({
     };
   }
 
+  async function linkDetails(wallet: Address, campaignId: Hex) {
+    const code = store.enrollmentCode(campaignId, wallet);
+    if (!code) throw new CheckoutError(404, "LINK_UNKNOWN");
+    const offer = await publicOffer(campaignId);
+    // Rotation while the chain was being read invalidates the old share URL.
+    if (store.enrollmentCode(campaignId, wallet) !== code)
+      throw new CheckoutError(409, "ENROLLMENT_CHANGED");
+    return {
+      chainId,
+      contract: address,
+      mode: profile,
+      campaignId,
+      item: offer.item,
+      seller: offer.seller,
+      price: offer.price,
+      reward: offer.reward,
+      holdSeconds: offer.holdSeconds,
+      endsAt: offer.endsAt,
+      remainingSlots: offer.remainingSlots,
+      reason: offer.reason,
+      block: offer.blockNumber,
+      fundingReceipt: offer.fundingReceipt,
+      payeeCommitment: referralPayee(code, wallet),
+    };
+  }
+
   async function resolve(code: string) {
     const { campaignId, referrer } = store.referral(code);
     const offer = await publicOffer(campaignId);
@@ -787,6 +813,7 @@ export function createCheckout({
     prepare,
     enroll,
     referralUrl,
+    linkDetails,
     recordActivity,
     resolve,
     quote,

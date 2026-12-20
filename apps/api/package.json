@@ -7,6 +7,8 @@
   },
   "dependencies": {
     "@novera/protocol": "workspace:*",
-    "viem": "2.57.4"
+    "hono": "4.13.13",
+    "viem": "2.57.4",
+    "zod": "4.6.6"
   }
 }

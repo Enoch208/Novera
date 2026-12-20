@@ -472,7 +472,27 @@ export function createCheckout({
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     const view = await orderView(client, address, wallet, expected, await read());
     const readyAt = "payment" in view ? store.ready(orderId, view.payment.transaction) : null;
-    return { ...view, readyAt };
+    const confirmedThrough = BigInt(view.blockNumber) - BigInt(confirmations - 1);
+    const latest =
+      "payment" in view
+        ? [
+            view.payment,
+            view.pickup,
+            view.resolution,
+            ...view.credits.flatMap((c) => [c.issued, c.withdrawn]),
+          ].reduce(
+            (highest, ref) => (ref && BigInt(ref.block) > highest ? BigInt(ref.block) : highest),
+            0n,
+          )
+        : null;
+    return {
+      ...view,
+      readyAt,
+      requiredConfirmations: confirmations,
+      confirmedThrough: confirmedThrough >= 0n ? String(confirmedThrough) : null,
+      confirmationState:
+        latest === null ? "unpaid" : latest > confirmedThrough ? "confirming" : "confirmed",
+    };
   }
 
   function markReady(wallet: Address, key: string, orderId: Hex) {
@@ -483,6 +503,7 @@ export function createCheckout({
       if (
         !("payment" in view) ||
         view.status !== "paid" ||
+        view.confirmationState !== "confirmed" ||
         BigInt(view.timestamp) >= BigInt(view.payment.pickupBy)
       )
         throw new CheckoutError(409, "PICKUP_NOT_OPEN");
@@ -497,6 +518,8 @@ export function createCheckout({
       const view = await order(wallet, orderId);
       if (!("payment" in view) || !view.resolution)
         throw new CheckoutError(409, "ORDER_NOT_RESOLVED");
+      if (!view.confirmedThrough || BigInt(view.resolution.block) > BigInt(view.confirmedThrough))
+        throw new CheckoutError(409, "RESOLUTION_CONFIRMING");
       const resolution = view.resolution.transaction;
       return () =>
         store.publish(
@@ -519,7 +542,18 @@ export function createCheckout({
   async function proof(publicId: string) {
     const record = store.published(publicId);
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
-    const view = await order(record.buyer, record.purchase);
+    // The public timeline is reconstructed at the last confirmed height.
+    // An in-flight withdrawal cannot make a credit appear paid prematurely.
+    const head = await read();
+    const height = head.blockNumber - BigInt(confirmations - 1);
+    if (height < 0n) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    const block = await client.getBlock({ blockNumber: height });
+    const expected = store.purchase(record.purchase, record.buyer);
+    const view = await orderView(client, address, record.buyer, expected, {
+      blockNumber: height,
+      blockHash: block.hash,
+      timestamp: block.timestamp,
+    });
     if (
       !("payment" in view) ||
       view.payment.transaction !== record.payment ||
@@ -548,8 +582,14 @@ export function createCheckout({
         },
       ),
     );
+    if ((await client.getBlock({ blockNumber: height })).hash !== block.hash)
+      throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     store.published(publicId);
-    return publicReceiptV1(view, times, profile);
+    return {
+      ...publicReceiptV1(view, times, profile),
+      confirmedThrough: String(height),
+      requiredConfirmations: confirmations,
+    };
   }
 
   async function funding(wallet: Address, campaignId: Hex) {

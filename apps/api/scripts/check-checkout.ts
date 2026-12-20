@@ -357,6 +357,8 @@ await withAnvil(chain.id, async (port) => {
       0,
     );
     const payment = await submit(buyer, first.transaction);
+    assert.equal((await order.get<Order>(firstPath)).confirmationState, "confirming");
+    await merchant(firstPath + "/ready", "mark-ready", {}, 409);
     assert.equal((await order.get<{ status: string }>(pendingPath)).status, "confirming");
     await client.mine({ blocks: 1 });
     const replacement = await order.get<{ status: string; hash: string; submittedHash: string }>(
@@ -403,6 +405,10 @@ await withAnvil(chain.id, async (port) => {
     assert.equal((await merchant.get<Budget>(campaignPath)).available, "10");
     await merchant(firstPath + "/ready", "late-ready", {}, 409);
     await merchant(firstPath + "/proof", "not-buyer", {}, 403);
+    assert.deepEqual(await order(firstPath + "/proof", "share-proof", {}, 409), {
+      error: "RESOLUTION_CONFIRMING",
+    });
+    await client.mine({ blocks: 1 });
     const shared = await order<{ publicId: string }>(firstPath + "/proof", "share-proof", {});
     assert.deepEqual(await order(firstPath + "/proof", "share-again", {}), shared);
     const permalink = base + "/proof/" + shared.publicId;
@@ -426,8 +432,19 @@ await withAnvil(chain.id, async (port) => {
       return JSON.parse(body) as Awaited<ReturnType<Checkout["proof"]>>;
     };
     assert.equal((await publicRead()).credits[0]?.withdrawn, null);
+    const beforeWithdrawal = await client.snapshot();
+    await execute(order, buyer, firstPath, "withdraw");
+    assert.equal((await publicRead()).credits[0]?.withdrawn, null);
+    await client.mine({ blocks: 1 });
+    assert((await publicRead()).credits[0]?.withdrawn);
+    await client.revert({ id: beforeWithdrawal });
+    await client.mine({ blocks: 2 });
+    assert.equal((await publicRead()).credits[0]?.withdrawn, null);
     const refundPaid = await execute(order, buyer, firstPath, "withdraw");
+    await client.mine({ blocks: 1 });
     const proof = await publicRead();
+    assert.equal(proof.requiredConfirmations, 2);
+    assert.equal(proof.confirmedThrough, String(refundPaid.blockNumber));
     assert.equal(proof.credits[0]?.withdrawn, refundPaid.transactionHash);
     assert.equal(proof.status, "refunded");
     assert.deepEqual(

@@ -122,6 +122,31 @@ export function createCheckoutRoutes(
       "X-Content-Type-Options": "nosniff",
     });
   });
+  app.get("/api/transactions/preflight/:operation/:id", limitAttempts(30), authorize, async (c) => {
+    if (new URL(c.req.url).search) return c.json({ error: "INVALID_REQUEST" }, 400);
+    const operation = z
+      .enum([
+        "fund",
+        "pay",
+        "confirmPickup",
+        "cancel",
+        "expirePickup",
+        "finalize",
+        "refund",
+        "close",
+        "reclaimAvailable",
+        "withdraw",
+      ])
+      .parse(c.req.param("operation"));
+    const id = campaignIdInput.parse(c.req.param("id"));
+    if (
+      (operation === "fund" || operation === "pay") &&
+      c.var.checkout.profile === "meId" &&
+      (c.req.header("Origin") !== webOrigin || c.req.header("X-ME-ID-Consent") !== "checkout")
+    )
+      return c.json({ error: "CONSENT_REQUIRED" }, 403);
+    return c.json(await c.var.checkout.preflight(c.var.wallet, operation, id));
+  });
   app.get("/api/transactions/:id", ...reads, async (c) => {
     return c.json(
       await c.var.checkout.tracked(c.var.wallet, campaignIdInput.parse(c.req.param("id"))),

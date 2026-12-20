@@ -81,6 +81,10 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       termsHash TEXT NOT NULL, fromBlock TEXT NOT NULL, PRIMARY KEY(scope,id),
       FOREIGN KEY(scope,campaignId) REFERENCES campaigns(scope,id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS prepared_calls (
+      scope TEXT, intent TEXT, data TEXT NOT NULL, deadline TEXT NOT NULL,
+      PRIMARY KEY(scope,intent), FOREIGN KEY(scope,intent) REFERENCES intents(scope,id)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS tracking (
       scope TEXT, trackingId TEXT, intent TEXT NOT NULL, hash TEXT NOT NULL,
       PRIMARY KEY(scope,trackingId), UNIQUE(scope,intent,hash),
@@ -253,7 +257,7 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       if (!row) throw new CheckoutError(404, "PROOF_UNKNOWN");
       return row as { purchase: Hex; buyer: Address; payment: Hex; resolution: Hex };
     },
-    saveIntent(i: Intent, blockNumber: bigint) {
+    saveIntent(i: Intent, blockNumber: bigint, data: Hex, deadline: bigint) {
       db.prepare("INSERT INTO intents VALUES(?,?,?,?,?,?,?,?,?)").run(
         scope,
         i.id,
@@ -265,6 +269,21 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         i.termsHash,
         String(blockNumber),
       );
+      db.prepare("INSERT INTO prepared_calls VALUES(?,?,?,?)").run(
+        scope,
+        i.id,
+        data,
+        String(deadline),
+      );
+    },
+    prepared(id: Hex) {
+      const row = db
+        .prepare("SELECT data,deadline FROM prepared_calls WHERE scope=? AND intent=?")
+        .get(scope, id);
+      if (!row) throw new CheckoutError(409, "PERMIT_UNAVAILABLE");
+      if (db.prepare("SELECT 1 FROM tracking WHERE scope=? AND intent=? LIMIT 1").get(scope, id))
+        throw new CheckoutError(409, "CHECK_SUBMITTED_TRANSACTION");
+      return { data: row.data as Hex, deadline: BigInt(String(row.deadline)) };
     },
     intent(id: Hex, wallet: Address, operation: Intent["operation"]) {
       const row = db

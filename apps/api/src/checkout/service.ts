@@ -23,6 +23,7 @@ import {
 } from "@novera/protocol";
 import {
   createPublicClient,
+  decodeFunctionData,
   type Transport,
   encodeAbiParameters,
   encodeFunctionData,
@@ -33,6 +34,7 @@ import {
   type Hex,
 } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
+import { simulate } from "./preflight.ts";
 import { reconcileTransaction } from "./receipts.ts";
 import { action, orderView } from "./orders.ts";
 import type { ReadSnapshot } from "./chain.ts";
@@ -163,6 +165,8 @@ export function createCheckout({
             termsHash,
           },
           blockNumber,
+          data,
+          permit.deadline,
         );
         return { terms, permit, signature, transaction: transaction(owner, fundingAmount, data) };
       };
@@ -360,10 +364,71 @@ export function createCheckout({
             termsHash,
           },
           blockNumber,
+          data,
+          permit.deadline,
         );
         return { permit, signature, transaction: transaction(buyer, price, data) };
       };
     });
+  }
+
+  async function preflight(
+    wallet: Address,
+    operation: TransactionInput["operation"] | Parameters<typeof action>[2],
+    id: Hex,
+  ) {
+    if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    if (operation === "fund" || operation === "pay") {
+      const intent = store.intent(id, wallet, operation);
+      const { data, deadline } = store.prepared(id);
+      if (keccak256(data) !== intent.dataHash) throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
+      const offer = store.campaign(intent.campaignId);
+      if (identity) {
+        await allowIdentity();
+        const scope = merchant(offer);
+        if (operation === "fund") {
+          if ((await identity.merchantScope(wallet)) !== scope)
+            throw new CheckoutError(409, "ENROLLMENT_CHANGED");
+        } else {
+          const { referrer, code } = store.purchase(id, wallet);
+          const tag = await identity.quote(
+            offer.owner,
+            referrer,
+            wallet,
+            scope,
+            store.identityLink(code).binding,
+          );
+          const call = decodeFunctionData({ abi: checkoutAbi, data });
+          if (call.functionName !== "pay" || call.args[0].buyerTag !== tag)
+            throw new CheckoutError(409, "ENROLLMENT_CHANGED");
+        }
+      }
+      const result = await simulate(
+        client,
+        { chainId, from: wallet, to: address, value: intent.value, data },
+        await read(),
+        deadline,
+      );
+      store.prepared(id);
+      if (identity && operation === "pay") store.identityLink(store.purchase(id, wallet).code);
+      return result;
+    }
+    const snapshot = await read();
+    if (operation === "withdraw") {
+      const [payee, , amount] = await client.readContract({
+        address,
+        abi: checkoutAbi,
+        functionName: "credits",
+        args: [id],
+        blockNumber: snapshot.blockNumber,
+      });
+      if (payee !== wallet || amount === 0n) throw new CheckoutError(404, "CREDIT_UNKNOWN");
+    } else if (operation === "close" || operation === "reclaimAvailable") {
+      if (store.campaign(id).owner !== wallet) throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
+    } else {
+      store.purchase(id, wallet);
+    }
+    return simulate(client, action(wallet, address, operation, id).transaction, snapshot);
   }
 
   function track(wallet: Address, key: string, input: TransactionInput) {
@@ -508,6 +573,7 @@ export function createCheckout({
     resolve,
     quote,
     track,
+    preflight,
     tracked,
     order,
     funding,

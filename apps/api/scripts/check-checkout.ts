@@ -176,6 +176,27 @@ await withAnvil(chain.id, async (port) => {
         }),
       );
     }
+    type Simulation = Awaited<ReturnType<Checkout["preflight"]>>;
+    const simulate = async (
+      session: typeof merchant,
+      operation: string,
+      id: Hex,
+      expected: Funding["transaction"],
+    ) => {
+      const height = await client.getBlockNumber();
+      const result = await session.get<Simulation>(
+        "transactions/preflight/" + operation + "/" + id,
+      );
+      assert.equal(result.status, "simulated");
+      assert.deepEqual(result.transaction, expected);
+      assert(BigInt(result.gasLimit) >= BigInt(result.gasEstimate));
+      assert(BigInt(result.feeReserveEvm) > 0n);
+      assert.equal(
+        BigInt(result.requiredBalanceEvm),
+        BigInt(expected.value) + BigInt(result.feeReserveEvm),
+      );
+      assert.equal(await client.getBlockNumber(), height);
+    };
     type Tracking = { trackingId: Hex };
     type Budget = Awaited<ReturnType<Checkout["funding"]>>;
     type Order = Awaited<ReturnType<Checkout["order"]>>;
@@ -208,6 +229,7 @@ await withAnvil(chain.id, async (port) => {
       const route = "campaigns/" + draft.terms.campaignId + "/links";
       const refused = await enroll(route, "enroll-" + item, {}, 409);
       assert.deepEqual(refused, { error: "AWAITING_FUNDING" });
+      await simulate(merchant, "fund", draft.terms.campaignId, draft.transaction);
       const funded = await submit(owner, draft.transaction);
       const id = draft.terms.campaignId;
       await track(merchant, "fund", id, funded.transactionHash);
@@ -283,6 +305,15 @@ await withAnvil(chain.id, async (port) => {
     const firstPath = "orders/" + first.permit.orderId;
     const campaignPath = "campaigns/" + first.permit.campaignId;
     assert.equal((await order.get<Order>(firstPath)).status, "awaitingPayment");
+    const flight = "transactions/preflight/pay/" + first.permit.orderId;
+    await other.get(flight, 404);
+    await order.get(flight + "?value=0", 400);
+    await simulate(order, "pay", first.permit.orderId, first.transaction);
+    const unfunded = await recommend<Quote>("orders/quote", "low-funds", b);
+    assert.deepEqual(
+      await recommend.get("transactions/preflight/pay/" + unfunded.permit.orderId, 409),
+      { error: "INSUFFICIENT_FUNDS" },
+    );
     const missingHash = "0x" + "d".repeat(64);
     const missing = await order<Tracking>("transactions", "pending-order", {
       operation: "pay",
@@ -291,6 +322,7 @@ await withAnvil(chain.id, async (port) => {
     });
     const pendingPath = "transactions/" + missing.trackingId;
     assert.equal((await order.get<{ status: string }>(pendingPath)).status, "unseen");
+    assert.deepEqual(await order.get(flight, 409), { error: "CHECK_SUBMITTED_TRANSACTION" });
     const payment = await submit(buyer, first.transaction);
     const replacement = await order.get<{ status: string; hash: string; submittedHash: string }>(
       pendingPath,
@@ -326,6 +358,8 @@ await withAnvil(chain.id, async (port) => {
       const view = await session.get<Order>(path);
       const call = view.actions.find((a) => a.method === method);
       assert(call, method + " unavailable");
+      const target = ("0x" + call.transaction.data.slice(-64)) as Hex;
+      await simulate(session, method, target, call.transaction);
       return submit(wallet, call.transaction);
     };
     await execute(order, buyer, firstPath, "confirmPickup");
@@ -427,10 +461,12 @@ await withAnvil(chain.id, async (port) => {
     const close = (await merchant.get<Budget>(campaignPath)).actions[0];
     assert(close);
     assert.equal(close.method, "close");
+    await simulate(merchant, "close", first.permit.campaignId, close.transaction);
     await submit(owner, close.transaction);
     const reclaim = (await merchant.get<Budget>(campaignPath)).actions[0];
     assert(reclaim);
     assert.equal(reclaim.method, "reclaimAvailable");
+    await simulate(merchant, "reclaimAvailable", first.permit.campaignId, reclaim.transaction);
     await submit(owner, reclaim.transaction);
     assert.equal((await merchant.get<Budget>(campaignPath)).reclaimed, "10");
     type Statement = Awaited<ReturnType<NonNullable<Checkout["statement"]>>>;

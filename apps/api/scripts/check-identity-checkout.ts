@@ -203,7 +203,20 @@ await withAnvil(chain.id, async (port) => {
     ]);
     assert.equal(one.permit.buyerTag, two.permit.buyerTag);
     assert.notEqual(two.permit.buyerTag, independent.permit.buyerTag);
+    await api.preflight(buyer.address, "pay", one.permit.orderId);
+    const original = identities.get(buyer.address);
+    assert(original);
+    identities.set(buyer.address, "changed-test-account");
+    await assert.rejects(
+      api.preflight(buyer.address, "pay", one.permit.orderId),
+      /ENROLLMENT_CHANGED/,
+    );
+    identities.set(buyer.address, original);
     await pay(buyer, one.transaction);
+    await assert.rejects(
+      api.preflight(alternate.address, "pay", two.permit.orderId),
+      /CALL_REVERTED/,
+    );
     await pay(alternate, two.transaction, false);
     await assert.rejects(api.quote(alternate.address, "pending", b.input), /REWARD_PENDING/);
     await act(buyer, "confirmPickup", one.permit.orderId);
@@ -213,6 +226,7 @@ await withAnvil(chain.id, async (port) => {
       api.prepare(seller.address, "offline-funding", campaign),
       /ME_ID_UNAVAILABLE/,
     );
+    await api.preflight(seller.address, "refund", one.permit.orderId);
     await act(seller, "refund", one.permit.orderId);
     const view = await api.order(buyer.address, one.permit.orderId);
     assert("credits" in view && view.status === "refunded");

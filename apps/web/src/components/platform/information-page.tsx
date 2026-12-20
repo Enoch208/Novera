@@ -14,9 +14,9 @@ const pages: Record<string, { title: string; paragraphs: string[] }> = {
   trust: {
     title: "Inspect the evidence",
     paragraphs: [
-      "The settlement contract accounts for buyer escrow, merchant proceeds and distributor rewards separately. The activity index powers lists and charts; it does not decide who owns the money.",
-      "Inspect contract source verification, transaction hashes and public receipts before relying on a sale. A transaction hash is a submission, not a guarantee that a transaction succeeded.",
-      "Public profiles are opt-in. Pseudonymous profiles omit addresses, names and receipt evidence. An attribution path describes referral ancestry and does not prove causal influence.",
+      "Novera reads confirmed ME Hub testnet events and checks campaign budgets, buyer escrow and outstanding credits against the contract.",
+      "The recorded sale and the public checkout use separate wallet-based deployments. The two-wallet comparison uses a local contract test with a controlled identity mapping.",
+      "A transaction hash alone cannot prove success. Open the receipt to check its block, event and withdrawal status.",
     ],
   },
   pricing: {
@@ -46,18 +46,18 @@ const pages: Record<string, { title: string; paragraphs: string[] }> = {
   privacy: {
     title: "Privacy choices",
     paragraphs: [
-      "Account and delivery information is restricted to authenticated users with the required ownership or role. Chain addresses and transactions remain publicly visible on the underlying network.",
-      "Distributor profiles start private. You can choose pseudonymous or public visibility and explicitly select the statistics to publish. Refund adjustment accompanies any published settlement statistics.",
-      "Passkey signing material and recovery phrases are derived on your device. Signing sessions end on reload, sign-out, inactivity or their maximum duration. Never submit a recovery phrase to a support form.",
+      "Wallet addresses, transfers and settlement events are public on ME Hub. Shared receipts shorten addresses but public transaction hashes can identify participants.",
+      "Only share a receipt if everyone involved understands this. Revoking a link stops new views through Novera. It cannot remove a public transaction or someone’s saved copy.",
+      "The optional wallet comparison checks two signed messages and queries Hub records. Novera returns the relationship without saving the comparison. The network provider can observe lookups.",
+      "Sharing checkout activity is optional. The merchant can see aggregate activity counts. Never give Novera a private key or recovery phrase.",
     ],
   },
   disclosures: {
     title: "Disclosures",
     paragraphs: [
-      "Live currently means Monad testnet. MON pays gas; SDUSD is a demo settlement token with no cash value. Demo mode is a separate simulation on your device.",
-      "Referral links can pay distributors. A distributor should disclose that the merchant may reward a purchase through their link. A referral does not change the displayed buyer price.",
-      "Only finalized, non-refunded sales count toward settled records. Wallet context describes supported public mainnets and does not determine Novera rewards, ranking or contract decisions.",
-      "The activity index may lag the chain. A submission, a confirmation and a completed settlement are separate events. Always inspect the final receipt and transaction outcome.",
+      "Novera runs on ME Hub testnet, chain 400. Use test MEC only. Test orders have no cash value.",
+      "The shop funds each reward separately. Referrers should disclose that a qualifying purchase can earn them a reward. The buyer pays the price shown plus network fees.",
+      "A submitted payment still needs confirmation. The shop can issue a full refund during the return window. Once the sale is finalized the first-sale reward is spent for that wallet at that shop.",
     ],
   },
   "merchant-agreement": {
@@ -95,8 +95,8 @@ export function InformationPage({ section }: { section: string }) {
         ))}
         <div className="flex flex-wrap gap-2 pt-3">
           <PageLink href="/judge">Watch a sale</PageLink>
-          <PageLink href="/developers/contracts">Inspect contracts</PageLink>
-          <PageLink href="/status">Service status</PageLink>
+          <PageLink href="/judge#receipts">Inspect receipts</PageLink>
+          <PageLink href="/start">Try a sale</PageLink>
         </div>
         <p className="text-subtle text-sm">
           <Link href="/legal/disclosures" className="underline">

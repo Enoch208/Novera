@@ -11,21 +11,21 @@ import { PanelBackdrop } from "./panel-backdrop";
 const receipts = [
   {
     tag: "Sale confirmed",
-    tagClass: "bg-sky-soft text-sky-deep",
+    tagClass: "bg-sky-soft text-sky-ink",
     text: "Buyer paid 20 through Tobi’s link.",
     icon: Coins01Icon,
     tilt: "rotate-[8deg] translate-x-2",
   },
   {
     tag: "Reward reserved",
-    tagClass: "bg-amber-soft text-amber-deep",
+    tagClass: "bg-amber-soft text-amber-ink",
     text: "The shop reserved 2 for Tobi.",
     icon: Clock01Icon,
     tilt: "",
   },
   {
     tag: "Settled",
-    tagClass: "bg-lime-soft text-lime-deep",
+    tagClass: "bg-lime-soft text-lime-ink",
     text: "Order kept. Tobi can withdraw 2.",
     icon: CheckmarkBadge01Icon,
     tilt: "-rotate-[12deg] -translate-x-1",
@@ -51,7 +51,7 @@ export function SalesArt() {
             <HugeiconsIcon
               icon={receipt.icon}
               size={14}
-              className="text-faint mt-2"
+              className="text-muted mt-2"
               aria-hidden="true"
             />
           </div>
@@ -68,7 +68,7 @@ export function ShareArt() {
       <div className="font-ui relative flex h-full items-center px-4">
         <div className="bg-surface w-full rounded-xl p-4 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.25)]">
           <p className="text-[12px] font-medium">Share and earn</p>
-          <p className="text-subtle mt-1 text-[9px]">Campus Kitchen · Jollof and chicken</p>
+          <p className="text-muted mt-1 text-[9px]">Campus Kitchen · Jollof and chicken</p>
           <div className="border-line mt-3 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[10px]">
             <HugeiconsIcon icon={Link01Icon} size={12} aria-hidden="true" />
             <span className="font-mono">Tobi’s pickup link</span>
@@ -104,7 +104,7 @@ export function RecordArt() {
       <div className="font-ui relative flex h-full items-end pl-5">
         <div className="bg-surface h-[85%] w-full rounded-tl-xl p-4 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.2)]">
           <p className="text-[15px] font-medium">Tobi</p>
-          <p className="text-subtle text-[9px]">Campus Kitchen · Wallet demo</p>
+          <p className="text-muted text-[9px]">Campus Kitchen · Wallet demo</p>
           <div className="mt-4 grid grid-cols-2 gap-3 text-[9px]">
             {[
               ["Kept sales", "1"],
@@ -112,7 +112,7 @@ export function RecordArt() {
               ["Reward", "2"],
               ["Withdrawn", "2"],
             ].map(([label, value]) => (
-              <span key={label} className="text-subtle">
+              <span key={label} className="text-muted">
                 {label}
                 <span className="text-ink block font-mono text-[13px]">{value}</span>
               </span>
@@ -121,11 +121,11 @@ export function RecordArt() {
           <div className="border-hairline mt-4 border-t pt-3 text-[10px]">
             <p className="flex justify-between">
               <span>Jollof and chicken</span>
-              <span className="text-lime-deep">Kept</span>
+              <span className="text-lime-ink">Kept</span>
             </p>
             <p className="mt-2 flex justify-between">
               <span>Reward paid</span>
-              <span className="text-lime-deep">2 units</span>
+              <span className="text-lime-ink">2 units</span>
             </p>
           </div>
         </div>

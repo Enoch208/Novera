@@ -54,7 +54,7 @@ const questions = [
   },
   {
     q: "Who can see the payment?",
-    a: "Wallet addresses, amounts and transactions are public on a blockchain. This local recording masks the buyer’s address and uses test units with no cash value.",
+    a: "Wallet addresses, amounts and transactions are public on a blockchain. The Hub testnet replay masks the buyer’s address and uses test units with no cash value.",
     audience: "Everyone",
     topic: "Privacy",
     icon: DatabaseIcon,

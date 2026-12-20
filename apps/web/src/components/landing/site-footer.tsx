@@ -27,8 +27,8 @@ const columns = [
   {
     title: "Get started",
     links: [
-      { label: "Create an account", href: routes.start },
-      { label: "Log in", href: routes.login },
+      { label: "Try a sale", href: routes.hubStart },
+      { label: "Find an order", href: routes.orders },
       { label: "Watch a sale", href: routes.replay },
       { label: "Create an offer", href: routes.offer },
     ],

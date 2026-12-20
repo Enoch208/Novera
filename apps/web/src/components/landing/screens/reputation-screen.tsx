@@ -24,7 +24,7 @@ export function ReputationScreen() {
           </span>
           <div className="flex-1">
             <p className="text-[15px] font-medium">Campus Kitchen</p>
-            <p className="text-subtle text-[11px]">Two recommendations · One buyer wallet</p>
+            <p className="text-muted text-[11px]">Two recommendations · One buyer wallet</p>
           </div>
           <span className="bg-pill text-ink rounded-full px-3 py-1.5 text-[11px] font-medium">
             Local testnet
@@ -33,7 +33,7 @@ export function ReputationScreen() {
         <div className="grid grid-cols-4 gap-3">
           {stats.map((stat) => (
             <div key={stat.label} className="bg-surface border-hairline rounded-xl border p-4">
-              <p className="text-subtle text-[10px]">{stat.label}</p>
+              <p className="text-muted text-[10px]">{stat.label}</p>
               <p className="mt-1.5 font-mono text-[18px]">{stat.value}</p>
             </div>
           ))}
@@ -48,10 +48,10 @@ export function ReputationScreen() {
               >
                 <span>
                   {receipt.product}
-                  <span className="text-subtle block text-[10px]">{receipt.merchant}</span>
+                  <span className="text-muted block text-[10px]">{receipt.merchant}</span>
                 </span>
                 <span
-                  className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-medium ${receipt.settled ? "bg-lime-soft text-lime-deep" : "bg-amber-soft text-amber-deep"}`}
+                  className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-medium ${receipt.settled ? "bg-lime-soft text-lime-ink" : "bg-amber-soft text-amber-ink"}`}
                 >
                   <HugeiconsIcon
                     icon={receipt.settled ? CheckmarkBadge01Icon : Clock01Icon}
@@ -64,7 +64,7 @@ export function ReputationScreen() {
               </li>
             ))}
           </ul>
-          <p className="text-subtle mt-3 text-[10px]">
+          <p className="text-muted mt-3 text-[10px]">
             The buyer, seller and referrer each withdrew their own credit. Gas is separate.
           </p>
         </div>

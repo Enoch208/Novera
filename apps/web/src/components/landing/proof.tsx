@@ -39,7 +39,7 @@ export function Proof() {
     <section id={sections.howItWorks} className="bg-section scroll-mt-20 px-5 py-20 xl:px-0">
       <div className="mx-auto flex max-w-[1160px] flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
         <h2 className="font-display max-w-[600px] text-[36px] leading-[1.2] font-medium lg:text-h2">
-          Two campaigns. One buyer. <span className="text-faint">One referral reward.</span>
+          Two campaigns. One buyer. <span className="text-muted">One referral reward.</span>
         </h2>
         <div className="shrink-0">
           <PillLink href={routes.replay} size="lg">
@@ -71,7 +71,7 @@ export function Proof() {
                 />
               </span>
             </div>
-            <p className="text-faint group-hover:text-ink group-focus-visible:text-ink ease-card relative text-lg transition-colors duration-300 lg:text-lead">
+            <p className="text-muted group-hover:text-ink group-focus-visible:text-ink ease-card relative text-lg transition-colors duration-300 lg:text-lead">
               {proof.body}
             </p>
           </Link>

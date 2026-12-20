@@ -17,9 +17,9 @@ export function MarketplaceScreen() {
       active="marketplace"
       title="Two offers, one lunch"
       actions={
-        <span className="border-line bg-surface text-subtle flex h-8 w-56 items-center gap-2 rounded-full border px-3 text-[11px]">
+        <span className="border-line bg-surface text-muted flex h-8 w-56 items-center gap-2 rounded-full border px-3 text-[11px]">
           <HugeiconsIcon icon={Search01Icon} size={13} aria-hidden="true" />
-          Campus pickup · Local demo
+          Campus pickup · Preview
         </span>
       }
     >
@@ -43,16 +43,16 @@ export function MarketplaceScreen() {
             className="mx-auto h-48 w-auto"
           />
           <p className="mt-4 text-[15px] font-medium">Jollof &amp; grilled chicken</p>
-          <p className="text-subtle mt-1 text-[12px]">20 test units · Campus Kitchen</p>
+          <p className="text-muted mt-1 text-[12px]">20 test units · Campus Kitchen</p>
         </div>
         {exampleCampaigns.map((campaign) => (
           <div key={campaign.product} className="bg-surface border-hairline rounded-xl border p-4">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-[13px] font-medium">{campaign.product}</p>
-                <p className="text-subtle mt-0.5 text-[11px]">{campaign.merchant}</p>
+                <p className="text-muted mt-0.5 text-[11px]">{campaign.merchant}</p>
               </div>
-              <span className="bg-lime-soft text-lime-deep rounded-full px-2 py-0.5 text-[10px] font-semibold">
+              <span className="bg-lime-soft text-lime-ink rounded-full px-2 py-0.5 text-[10px] font-semibold">
                 {campaign.reward} unit reward
               </span>
             </div>
@@ -78,7 +78,7 @@ export function MarketplaceScreen() {
                 : "Tobi’s link can earn 2 only if the buyer has no open order or previous kept referral at this shop."}
             </p>
             <div className="mt-4">
-              <div className="text-subtle flex justify-between text-[10px]">
+              <div className="text-muted flex justify-between text-[10px]">
                 <span>Starting budget</span>
                 <span className="font-mono">{campaign.budget} units</span>
               </div>

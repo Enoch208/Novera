@@ -14,7 +14,7 @@ export function NetworkScreen() {
       active="network"
       title="Two links, one buyer"
       actions={
-        <span className="text-subtle text-[11px]">
+        <span className="text-muted text-[11px]">
           Jollof &amp; grilled chicken · Campus Kitchen
         </span>
       }
@@ -34,16 +34,16 @@ export function NetworkScreen() {
           </div>
         </div>
         <div className="bg-surface border-hairline w-[250px] shrink-0 rounded-xl border p-4">
-          <p className="text-subtle text-[10px] font-medium tracking-wide uppercase">
+          <p className="text-muted text-[10px] font-medium tracking-wide uppercase">
             Order B · Kept
           </p>
           <p className="mt-1 text-[13px] font-medium">Bought through Tobi&apos;s link</p>
           <div className="bg-soft mt-3 grid grid-cols-2 gap-2 rounded-lg p-2.5 text-[10px]">
-            <span className="text-subtle">
+            <span className="text-muted">
               Price
               <span className="text-ink block font-mono text-[12px]">20 {exampleToken}</span>
             </span>
-            <span className="text-subtle">
+            <span className="text-muted">
               Fixed reward
               <span className="text-ink block font-mono text-[12px]">2 {exampleToken}</span>
             </span>
@@ -57,20 +57,20 @@ export function NetworkScreen() {
                   </span>
                   <span>
                     {row.name}
-                    <span className="text-subtle block text-[9px]">{row.role}</span>
+                    <span className="text-muted block text-[9px]">{row.role}</span>
                   </span>
                 </span>
                 <span className="text-right font-mono">
                   {row.amount}
-                  <span className="text-subtle block text-[9px]">{row.weight}</span>
+                  <span className="text-muted block text-[9px]">{row.weight}</span>
                 </span>
               </li>
             ))}
           </ul>
-          <p className="bg-amber-soft text-amber-deep mt-4 rounded-lg px-2.5 py-2 text-[10px] font-medium">
+          <p className="bg-amber-soft text-amber-ink mt-4 rounded-lg px-2.5 py-2 text-[10px] font-medium">
             Withdrawn · Tobi earned 2
           </p>
-          <p className="text-subtle mt-2 text-[10px]">
+          <p className="text-muted mt-2 text-[10px]">
             Ada’s refund released the reward. Tobi’s kept order earned it.
           </p>
         </div>

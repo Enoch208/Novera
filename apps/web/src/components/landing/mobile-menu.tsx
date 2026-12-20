@@ -55,7 +55,7 @@ export function MobileMenu() {
         className={`bg-page ease-spring absolute inset-x-0 top-full h-[calc(100dvh-72px)] overflow-y-auto px-5 pt-2 pb-10 transition-[opacity,visibility] duration-[423ms] ${open ? "visible opacity-100" : "invisible opacity-0"}`}
       >
         <ul className="flex flex-col">
-          {[...navLinks, { label: "Explore campaigns", href: routes.explore }].map((link) => (
+          {[...navLinks, { label: "Watch a sale", href: routes.replay }].map((link) => (
             <li key={link.href}>
               <Link
                 href={link.href}
@@ -70,9 +70,9 @@ export function MobileMenu() {
           ))}
         </ul>
         <div className="border-hairline mt-6 flex flex-col gap-3 border-t pt-6">
-          <ArrowLink href={routes.start}>Get started</ArrowLink>
-          <PillLink href={routes.login} size="lg">
-            Log in
+          <ArrowLink href={routes.hubStart}>Get started</ArrowLink>
+          <PillLink href={routes.orders} size="lg">
+            Orders
           </PillLink>
         </div>
       </nav>

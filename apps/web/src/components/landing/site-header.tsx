@@ -23,8 +23,8 @@ export function SiteHeader() {
           </ul>
         </nav>
         <div className="hidden items-center gap-4 lg:flex">
-          <PillLink href={routes.login}>Log in</PillLink>
-          <ArrowLink href={routes.start}>Get started</ArrowLink>
+          <PillLink href={routes.orders}>Orders</PillLink>
+          <ArrowLink href={routes.hubStart}>Get started</ArrowLink>
         </div>
         <MobileMenu />
       </div>

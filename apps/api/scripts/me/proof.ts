@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { verifySettlementCall } from "../../src/ledger/calls.ts";
 import { project, uniqueLogs } from "../../src/ledger/project.ts";
-import { reconcile } from "../../src/ledger/sync.ts";
+import { reconcile, hubConfirmations } from "../../src/ledger/sync.ts";
 import {
   checkoutAbi,
   evmUnitsPerUmec as unit,
@@ -281,6 +281,7 @@ export async function verify(
     }
   }
   check(previous <= tip.number, "HEAD_BEHIND_PROOF");
+  check(tip.number - previous + 1n >= BigInt(hubConfirmations), "AWAITING_CONFIRMATIONS");
   const funding = parseEventLogs({ abi: settlementEvents, eventName: "CampaignFunded", logs });
   check(
     funding.length === 2 &&

@@ -24,6 +24,41 @@ export const connect = (transport: Transport) =>
   createPublicClient({ transport, pollingInterval: 800, cacheTime: 0 });
 export type Client = ReturnType<typeof connect>;
 export class SettlementFailure extends Error {}
+// Do not classify a stale provider or a recently reorganized head as a
+// contradiction of the recorded run. Never return raw RPC error details.
+export function verificationFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : "";
+  if (error instanceof SettlementFailure) {
+    if (
+      [
+        "STALE_RPC",
+        "HEAD_BEHIND_PROOF",
+        "AWAITING_CONFIRMATIONS",
+        "REORG",
+        "INCOMPLETE_HISTORY",
+      ].includes(message)
+    ) {
+      return { status: "unavailable", exitCode: 2, code: message } as const;
+    }
+    return {
+      status: "mismatch",
+      exitCode: 1,
+      code: /^[A-Z_]+$/.test(message) ? message : "VERIFICATION_MISMATCH",
+    } as const;
+  }
+  if (
+    [
+      "LEDGER_MISMATCH",
+      "INVALID_PUBLIC_RECEIPT",
+      "Incomplete or inconsistent order history.",
+      "Conflicting blocks. Refresh the receipt.",
+    ].includes(message)
+  ) {
+    return { status: "mismatch", exitCode: 1, code: "LEDGER_MISMATCH" } as const;
+  }
+  return { status: "unavailable", exitCode: 2, code: "VERIFICATION_UNAVAILABLE" } as const;
+}
+
 export function check(condition: unknown, code: string): asserts condition {
   if (!condition) throw new SettlementFailure(code);
 }

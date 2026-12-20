@@ -7,7 +7,7 @@ import {
 } from "../../scripts/me/history.ts";
 import { Hono } from "hono";
 import { verify, recordedProof } from "../../scripts/me/proof.ts";
-import { hubBlockOne, hubTransport, SettlementFailure } from "../../scripts/me/network.ts";
+import { hubBlockOne, hubTransport, verificationFailure } from "../../scripts/me/network.ts";
 import { limitAttempts, type Env } from "./guards.ts";
 
 async function checkRun() {
@@ -109,11 +109,7 @@ export function judgeRoutes(read = checkRun, now = Date.now) {
     } catch (error) {
       return c.json(
         {
-          status:
-            error instanceof SettlementFailure ||
-            (error instanceof Error && error.message === "LEDGER_MISMATCH")
-              ? "mismatch"
-              : "unavailable",
+          status: verificationFailure(error).status,
           lastVerifiedAt: previous?.observed.checkedAt ?? null,
         },
         503,

@@ -3,7 +3,7 @@ import { metaEarthTestnetConfig } from "@novera/protocol";
 import { checkTestnet } from "../../../../packages/protocol/scripts/probe.ts";
 import { matchHistory } from "./history.ts";
 import { probeIdentity } from "./identity.ts";
-import { hubBlockOne, hubRpc, hubTransport, SettlementFailure } from "./network.ts";
+import { hubBlockOne, hubRpc, hubTransport, verificationFailure } from "./network.ts";
 import { recordedProof, verify } from "./proof.ts";
 
 // Public reads plus a domain-bound challenge for a new ephemeral wallet.
@@ -36,7 +36,8 @@ const [network, settlement, identity] = await Promise.allSettled([
 const active = network.status === "fulfilled";
 const receipts = settlement.status === "fulfilled" ? settlement.value : null;
 const diagnostic = identity.status === "fulfilled" ? identity.value : null;
-const mismatch = settlement.status === "rejected" && settlement.reason instanceof SettlementFailure;
+const mismatch =
+  settlement.status === "rejected" && verificationFailure(settlement.reason).status === "mismatch";
 const verified = receipts?.historicalState === "archive";
 const unlinked = diagnostic?.status === "missing";
 const result = {

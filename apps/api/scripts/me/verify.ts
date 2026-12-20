@@ -1,5 +1,5 @@
 import { matchHistory, replayPath, testnetExplorer } from "./history.ts";
-import { hubBlockOne, hubTransport, SettlementFailure } from "./network.ts";
+import { hubBlockOne, hubTransport, verificationFailure } from "./network.ts";
 import { recordedProof, verify } from "./proof.ts";
 
 // Public evidence only. Never read .env.me, the API database, or wallet keys.
@@ -43,14 +43,7 @@ try {
     process.exitCode = 2;
   }
 } catch (error) {
-  if (
-    error instanceof SettlementFailure ||
-    (error instanceof Error && error.message === "LEDGER_MISMATCH")
-  ) {
-    process.stderr.write(error.message + "\n");
-    process.exitCode = 1;
-  } else {
-    process.stderr.write("Could not complete live verification.\n");
-    process.exitCode = 2;
-  }
+  const failure = verificationFailure(error);
+  process.stderr.write(failure.code + "\n");
+  process.exitCode = failure.exitCode;
 }

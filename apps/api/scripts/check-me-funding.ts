@@ -241,6 +241,8 @@ await withAnvil(chainId, async (port) => {
         );
       }, /LEDGER_MISMATCH/);
       const proof = buildProof(manifest, sale);
+      await assert.rejects(verify(proof, transport), /AWAITING_CONFIRMATIONS/);
+      await client.mine({ blocks: 1 });
       const result = await verify(proof, transport);
       assert.deepEqual(result.availableUmec, ["10", "8"]);
       assert.equal(result.historicalState, "archive");

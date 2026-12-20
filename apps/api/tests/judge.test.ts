@@ -159,3 +159,28 @@ it("links the pinned transactions to redacted historical events even during an o
   }
   expect(read).not.toHaveBeenCalled();
 });
+
+it("keeps stale heads and incomplete reads separate from mismatches", async () => {
+  const { verificationFailure, SettlementFailure } = await import("../scripts/me/network.ts");
+  const failures = [
+    [new SettlementFailure("STALE_RPC"), 2],
+    [new SettlementFailure("AWAITING_CONFIRMATIONS"), 2],
+    [new SettlementFailure("REORG"), 2],
+    [new Error("sensitive provider information"), 2],
+    [new SettlementFailure("WRONG_RECIPIENT"), 1],
+    [new Error("INVALID_PUBLIC_RECEIPT"), 1],
+    [new Error("LEDGER_MISMATCH"), 1],
+  ] as const;
+  for (const [failure, exitCode] of failures) {
+    const result = verificationFailure(failure);
+    expect(result.exitCode).toBe(exitCode);
+    expect(result.code).not.toContain("sensitive");
+    const api = judgeRoutes(() => Promise.reject(failure));
+    const response = await api.request("/judge");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      status: exitCode === 2 ? "unavailable" : "mismatch",
+      lastVerifiedAt: null,
+    });
+  }
+});

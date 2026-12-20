@@ -49,8 +49,12 @@ function status(row: Row, data: Overview) {
   }
   if (row.status === "holding" && row.unlockAt && BigInt(row.unlockAt) <= BigInt(data.timestamp))
     return "Ready to finalize";
-  if (row.status === "finalized" && data.role === "referrer")
-    return row.rewardStatus === "withdrawn" ? "Withdrawn" : "Available";
+  if (row.payoutStatus) {
+    const withdrawn = row.payoutStatus === "withdrawn";
+    if (data.role === "referrer") return withdrawn ? "Withdrawn" : "Available";
+    if (data.role === "seller") return withdrawn ? "Proceeds withdrawn" : "Proceeds available";
+    return withdrawn ? "Refund withdrawn" : "Refund available";
+  }
   return states[row.status];
 }
 function Figures({ items }: { items: readonly (readonly [string, string])[] }) {
@@ -170,12 +174,22 @@ function Orders({ data }: { data: Overview }) {
                 <p className="font-medium [overflow-wrap:anywhere]">{row.item ?? "Order"}</p>
                 <p className="text-muted mt-1 text-sm">
                   <span className="font-mono">{short(row.orderId)}</span>
-                  {row.status === "paid" ? " · Pickup by " + when(row.pickupBy) : ""}
+                  {row.status === "paid"
+                    ? " · Pickup by " + when(row.pickupBy)
+                    : row.payoutStatus
+                      ? " · " + states[row.status]
+                      : ""}
                 </p>
               </div>
               <Badge
                 dot
-                tone={outstanding(row) ? "amber" : row.status === "finalized" ? "lime" : "ink"}
+                tone={
+                  outstanding(row)
+                    ? "amber"
+                    : row.payoutStatus === "claimable" || row.status === "finalized"
+                      ? "lime"
+                      : "ink"
+                }
               >
                 {status(row, data)}
               </Badge>
@@ -210,7 +224,7 @@ function MerchantOverview({ data }: { data: Overview }) {
         {orders}
       </div>
     );
-  if (data.orders.some(outstanding))
+  if (data.orders.some((row) => outstanding(row) || row.payoutStatus === "claimable"))
     return (
       <>
         {orders}

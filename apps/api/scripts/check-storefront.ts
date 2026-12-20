@@ -417,7 +417,8 @@ for (const [mode, scenario, width] of [
           await shop.wait("Approve withdrawal");
           shop.approve("withdraw");
           await shop.click("Approve withdrawal");
-          await shop.page.getByRole("button", { name: "Copy withdrawal" }).waitFor();
+          await shop.page.getByText("Withdrawal history (1)", { exact: true }).click();
+          assert.match(await shop.copy("Copy withdrawal"), /^0x[0-9a-fA-F]{64}$/);
           assert.equal(await rpc.getBalance({ address }), 22n * evmUnitsPerUmec);
           if (scenario === "refund") {
             await customer.page.getByRole("link", { name: "View order", exact: true }).click();
@@ -535,6 +536,27 @@ for (const [mode, scenario, width] of [
             await metric("Reward per kept order"),
             scenario === "finalize" ? "2 umec" : "—",
           );
+          if (scenario === "finalize") {
+            assert.equal(await metric("Sales withdrawn"), "0");
+            await operator.wait("Proceeds available");
+            await operator.page.locator("main a[href^='/orders/']").first().click();
+            await operator.click("Withdraw proceeds");
+            await operator.wait("Approve withdrawal");
+            operator.approve("withdraw");
+            await operator.click("Approve withdrawal");
+            await operator.page.getByText("Withdrawn", { exact: true }).nth(1).waitFor();
+            assert.equal(operator.count(), 1);
+            assert.equal(await rpc.getBalance({ address }), 0n);
+            await operator.page.locator("main a[href='/merchant']").first().click();
+            await operator.wait("Proceeds withdrawn");
+            await operator.page.getByText("Campaign report", { exact: true }).click();
+            await operator.page.getByText("Activity and withdrawals", { exact: true }).click();
+            assert.equal(await metric("Sales withdrawn"), "1");
+          } else {
+            await recovery.page.locator("main a[href='/orders']").first().click();
+            await recovery.wait("Refund withdrawn");
+            assert.equal(recovery.count(), 0);
+          }
           await operator.page.getByRole("button", { name: /^Sign out/ }).click();
           await operator.wait("Connect your wallet");
           assert.equal(await operator.page.getByText("Payment details").count(), 0);

@@ -1,9 +1,9 @@
 "use client";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyField } from "@/components/ui/copy-field";
 import type { Budget } from "@/lib/settlement/budget";
-import { money } from "@/lib/settlement/offer";
+import { money, short } from "@/lib/settlement/offer";
 import { ActionReview } from "./action-review";
 import type { useCheckout } from "./use-checkout";
 
@@ -17,6 +17,9 @@ export function MerchantBudget({
   standalone?: boolean;
 }) {
   const { action, message, manage, busy } = flow;
+  const [limit, show] = useState(3);
+  const credits = budget?.credits.filter((c) => !c.withdrawal) ?? [];
+  const withdrawn = budget?.credits.filter((c) => c.withdrawal) ?? [];
   const section = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (budget && !standalone) {
@@ -57,33 +60,44 @@ export function MerchantBudget({
           <p className="text-muted text-sm">
             Confirmed at block {budget.block}. Reserved rewards stay with open orders.
           </p>
-          {budget.credits.map((c) => (
-            <div key={c.allocationId} className="space-y-2">
+          {credits.slice(0, limit).map((c, index) => (
+            <div key={c.allocationId} className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm">
-                {c.kind === "saleProceeds" ? "Sale proceeds" : "Reclaimed budget"} ·{" "}
-                {money(c.amount)}
+                {creditLabel(c)} · {money(c.amount)}
               </p>
-              {c.withdrawal ? (
-                <CopyField
-                  value={c.withdrawal.transaction}
-                  label="Copy withdrawal"
-                  copiedMessage="Transaction hash copied"
-                />
-              ) : (
-                !action && (
-                  <Button
-                    size="sm"
-                    disabled={!!busy}
-                    onClick={() => {
-                      manage("withdraw", false, c.allocationId);
-                    }}
-                  >
-                    Withdraw {money(c.amount)}
-                  </Button>
-                )
+              {!action && (
+                <Button
+                  size="sm"
+                  variant={index === 0 ? "primary" : "secondary"}
+                  disabled={!!busy}
+                  onClick={() => {
+                    manage("withdraw", false, c.allocationId);
+                  }}
+                >
+                  Withdraw {money(c.amount)}
+                </Button>
               )}
             </div>
           ))}
+          {limit < credits.length && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                show(limit + 3);
+              }}
+            >
+              More credits
+            </Button>
+          )}
+          {withdrawn.length > 0 && (
+            <details className="text-body text-sm">
+              <summary className="cursor-pointer font-medium">
+                Withdrawal history ({withdrawn.length})
+              </summary>
+              <Withdrawals items={withdrawn} />
+            </details>
+          )}
         </>
       )}
       {message && (
@@ -132,6 +146,49 @@ export function MerchantBudget({
               )
             ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+type Credit = Budget["credits"][number];
+function creditLabel(credit: Credit) {
+  return credit.kind === "saleProceeds"
+    ? "Sale proceeds · " + short(credit.sourceId)
+    : "Reclaimed budget";
+}
+function Withdrawals({ items }: { items: Credit[] }) {
+  const [count, show] = useState(3);
+  return (
+    <div className="mt-3 space-y-3">
+      {items
+        .slice(-count)
+        .reverse()
+        .map(
+          (c) =>
+            c.withdrawal && (
+              <div key={c.allocationId} className="space-y-2">
+                <p>
+                  {creditLabel(c)} · {money(c.amount)}
+                </p>
+                <CopyField
+                  value={c.withdrawal.transaction}
+                  label="Copy withdrawal"
+                  copiedMessage="Transaction hash copied"
+                />
+              </div>
+            ),
+        )}
+      {count < items.length && (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            show(count + 3);
+          }}
+        >
+          More withdrawals
+        </Button>
       )}
     </div>
   );

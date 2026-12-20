@@ -595,6 +595,12 @@ export function createCheckout({
             metrics: c.metrics,
           }))
         : [];
+    const kind = { seller: "saleProceeds", buyer: "buyerRefund", referrer: "referralReward" }[role];
+    const payouts = new Map(
+      data.credits
+        .filter((c) => c.kind === kind)
+        .map((c) => [c.sourceId, c.withdrawn ? ("withdrawn" as const) : ("claimable" as const)]),
+    );
     const orders = data.orders
       .filter((o) => o.role === role)
       .map((o) => ({
@@ -605,6 +611,7 @@ export function createCheckout({
         price: o.price,
         reward: o.reward,
         rewardStatus: o.rewardStatus,
+        payoutStatus: payouts.get(o.orderId) ?? null,
         pickupBy: o.pickupBy,
         unlockAt: o.unlockAt,
         readyAt: store.ready(o.orderId, o.payment.transaction),

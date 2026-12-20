@@ -62,6 +62,7 @@ const order = z.object({
   pickupBy: amount,
   unlockAt: amount.nullable(),
   readyAt: amount.nullable(),
+  payoutStatus: z.enum(["withdrawn", "claimable"]).nullable(),
   rewardStatus: z.enum(["pending", "claimable", "withdrawn", "released"]),
 });
 export const overview = deployment.extend({
@@ -79,7 +80,8 @@ export const outstanding = (row: Row) => row.status === "paid" || row.status ===
 export function priority(row: Row, viewer: Role) {
   if (viewer === "referrer" && row.rewardStatus === "claimable") return 0;
   if (outstanding(row)) return 1;
-  return 2;
+  if (row.payoutStatus === "claimable") return 2;
+  return 3;
 }
 export async function loadDashboard(app: Deployment, session: Session, viewer: Role) {
   const data = overview.parse(await request("me/dashboard/" + viewer, { csrf: session.csrfToken }));

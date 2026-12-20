@@ -47,3 +47,7 @@ packages/market-contracts/broadcast/
 packages/market-contracts/deployments/
 indexer/.envio/
 indexer/envio-env.d.ts
+
+# Local testnet funding receipt export
+apps/api/me-funding.json
+apps/api/me-sale.json

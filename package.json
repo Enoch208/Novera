@@ -9,6 +9,9 @@
   "scripts": {
     "dev:api": "pnpm --filter @novera/api dev",
     "check:me": "node packages/protocol/scripts/check-me.ts",
+    "me:status": "pnpm contracts:build && node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts status",
+    "me:fund": "pnpm contracts:build && node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts fund",
+    "me:smoke": "node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts smoke",
     "check:checkout": "pnpm contracts:build && node apps/api/scripts/check-checkout.ts",
     "check:settlement": "pnpm contracts:build && node packages/protocol/scripts/check-settlement.ts",
     "contracts:build": "pnpm --filter @novera/contracts build",

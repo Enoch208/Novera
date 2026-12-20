@@ -1,0 +1,67 @@
+import { readFile } from "node:fs/promises";
+import { metaEarthTestnetConfig, metaEarthTestnetId, eligibilityMode } from "@novera/protocol";
+import {
+  createPublicClient,
+  encodeDeployData,
+  http,
+  type Abi,
+  type Address,
+  type Hex,
+  type Transport,
+} from "viem";
+
+export const chainId = metaEarthTestnetId;
+export const hubBlockOne = "0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a";
+export const hubRpc = "https://beta-hub-8545.explorer-testnet.me";
+export const hubTransport = () =>
+  http(metaEarthTestnetConfig(process.env.ME_EVM_RPC_URL ?? hubRpc).evmRpcUrl, {
+    retryCount: 0,
+    timeout: 12_000,
+    fetchOptions: { redirect: "error" },
+  });
+export const connect = (transport: Transport) =>
+  createPublicClient({ transport, pollingInterval: 800, cacheTime: 0 });
+export type Client = ReturnType<typeof connect>;
+export class SettlementFailure extends Error {}
+export function check(condition: unknown, code: string): asserts condition {
+  if (!condition) throw new SettlementFailure(code);
+}
+
+export async function head(client: Client, checkpoint?: Hex) {
+  const [network, block, anchor] = await Promise.all([
+    client.getChainId(),
+    client.getBlock(),
+    checkpoint && client.getBlock({ blockNumber: 1n }),
+  ]);
+  check(network === chainId && (!checkpoint || anchor?.hash === checkpoint), "WRONG_NETWORK");
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  check(block.hash && block.timestamp >= now - 120n && block.timestamp <= now + 30n, "STALE_RPC");
+  return block;
+}
+
+export async function creation(signer: Address) {
+  const file = new URL(
+    "../../../../packages/contracts/out/NoveraSettlement.sol/NoveraSettlement.json",
+    import.meta.url,
+  );
+  const { abi, bytecode } = JSON.parse(await readFile(file, "utf8")) as {
+    abi: Abi;
+    bytecode: { object: Hex };
+  };
+  return encodeDeployData({
+    abi,
+    bytecode: bytecode.object,
+    args: [signer, eligibilityMode.wallet],
+  });
+}
+
+export function safeError(error: unknown) {
+  // RPC errors can contain a complete signed payload or a credential-bearing URL.
+  console.error(
+    error instanceof SettlementFailure
+      ? error.message
+      : "Settlement check failed. Check the RPC, local configuration and transaction receipts.",
+    error instanceof Error ? error.name : "",
+  );
+  process.exitCode = 1;
+}

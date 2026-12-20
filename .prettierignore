@@ -6,3 +6,5 @@ packages/market-contracts/cache
 packages/market-contracts/broadcast
 indexer/.envio
 indexer/pnpm-lock.yaml
+apps/api/me-funding.json
+apps/api/me-sale.json

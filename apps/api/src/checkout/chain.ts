@@ -1,0 +1,84 @@
+import {
+  checkoutAbi,
+  eligibilityMode,
+  metaEarthTestnetId,
+  walletBuyerTag,
+  walletMerchantScope,
+} from "@novera/protocol";
+import { createPublicClient, isAddressEqual, zeroHash, type Address, type Transport } from "viem";
+import { CheckoutError, type Offer } from "./store.ts";
+
+export type Snapshot = {
+  timestamp: bigint;
+  blockNumber: bigint;
+  campaign?: {
+    owner: Address;
+    merchantScope: `0x${string}`;
+    price: bigint;
+    reward: bigint;
+    available: bigint;
+    endsAt: bigint;
+    pickupSeconds: number;
+    holdSeconds: number;
+    closed: boolean;
+    termsHash: `0x${string}`;
+    rewardStatus: number;
+  };
+};
+
+export type ReadSnapshot = (offer?: Offer, buyer?: Address) => Promise<Snapshot>;
+
+export function settlementReader(
+  transport: Transport,
+  address: Address,
+  signer: Address,
+): ReadSnapshot {
+  const client = createPublicClient({ transport, cacheTime: 0 });
+  return async (offer, buyer) => {
+    const [chainId, head] = await Promise.all([client.getChainId(), client.getBlock()]);
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    if (
+      chainId !== metaEarthTestnetId ||
+      !head.hash ||
+      head.timestamp < now - 120n ||
+      head.timestamp > now + 30n
+    ) {
+      throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    }
+
+    // Read all fields at one height, then check that its hash is still canonical.
+    const blockNumber = head.number;
+    const at = { address, abi: checkoutAbi, blockNumber };
+    const [mode, authority] = await Promise.all([
+      client.readContract({ ...at, functionName: "MODE" }),
+      client.readContract({ ...at, functionName: "PERMIT_SIGNER" }),
+    ]);
+    if (mode !== eligibilityMode.wallet || !isAddressEqual(authority, signer)) {
+      throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
+    }
+
+    const snapshot: Snapshot = { blockNumber, timestamp: head.timestamp };
+    if (offer) {
+      const args = [offer.campaignId] as const;
+      const scope = walletMerchantScope(offer.owner);
+      const [termsHash, closed, [terms, budget], rewardStatus] = await Promise.all([
+        client.readContract({ ...at, functionName: "termsHashOf", args }),
+        client.readContract({ ...at, functionName: "closed", args }),
+        client.readContract({ ...at, functionName: "campaign", args }),
+        buyer
+          ? client.readContract({
+              ...at,
+              functionName: "rewardStatus",
+              args: [scope, walletBuyerTag(scope, buyer)],
+            })
+          : 0,
+      ]);
+      if (termsHash === zeroHash) throw new CheckoutError(409, "AWAITING_FUNDING");
+      snapshot.campaign = { ...terms, ...budget, closed, termsHash, rewardStatus };
+    }
+    if ((await client.getBlock({ blockNumber })).hash !== head.hash) {
+      throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    }
+    return snapshot;
+  };
+}

@@ -1,3 +1,4 @@
+import { StatementUnavailable } from "../ledger/account.ts";
 import { merchantCsv } from "../ledger/csv.ts";
 import QRCode from "qrcode";
 import {
@@ -54,6 +55,11 @@ export function createCheckoutRoutes(
     authorize,
   ] as const;
   app.onError((error, c) => {
+    if (error instanceof StatementUnavailable)
+      return c.json(
+        { error: error.message, stale: true, lastSyncedBlock: error.lastSyncedBlock },
+        503,
+      );
     if (error instanceof CheckoutError) return c.json({ error: error.message }, error.status);
     if (error instanceof z.ZodError || error instanceof SyntaxError) {
       return c.json({ error: "INVALID_REQUEST" }, 400);

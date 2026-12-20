@@ -98,13 +98,16 @@ async function login(base: string, wallet: PrivateKeyAccount) {
 
 await withAnvil(chain.id, async (port) => {
   let omitReceiptLogs: Hex | undefined;
+  let missingHead = false;
   const transport = http("http://127.0.0.1:" + String(port), {
     retryCount: 0,
     timeout: 5000,
     fetchFn: async (input, init) => {
       const response = await fetch(input, init);
-      if (omitReceiptLogs && typeof init?.body === "string") {
-        const req = JSON.parse(init.body) as { method: string; params: unknown[] };
+      if ((omitReceiptLogs || missingHead) && typeof init?.body === "string") {
+        const req = JSON.parse(init.body) as { id: number; method: string; params: unknown[] };
+        if (missingHead && req.method === "eth_getBlockByNumber")
+          return Response.json({ jsonrpc: "2.0", id: req.id, result: null });
         if (req.method === "eth_getTransactionReceipt" && req.params[0] === omitReceiptLogs) {
           const body = (await response.json()) as { result: { logs: unknown[] } };
           body.result.logs = [];
@@ -161,7 +164,7 @@ await withAnvil(chain.id, async (port) => {
   };
   const checkout = createCheckout({
     confirmations: 2,
-    ledger: () => reconcile({ pin, transport, path: ":memory:", confirmations: 1 }),
+    ledger: () => reconcile({ pin, transport, path: ":memory:", confirmations: 2 }),
     webOrigin: origin,
     transport,
     address,
@@ -493,14 +496,32 @@ await withAnvil(chain.id, async (port) => {
       return JSON.parse(body) as Awaited<ReturnType<Checkout["proof"]>>;
     };
     assert.equal((await publicRead()).credits[0]?.withdrawn, null);
+    type Statement = Awaited<ReturnType<NonNullable<Checkout["statement"]>>>;
+    const statement = () => order.get<Statement>("me/settlement");
     const beforeWithdrawal = await client.snapshot();
     await execute(order, buyer, firstPath, "withdraw");
     assert.equal((await publicRead()).credits[0]?.withdrawn, null);
     await client.mine({ blocks: 1 });
     assert((await publicRead()).credits[0]?.withdrawn);
+    const paid = await statement();
+    assert(paid.credits[0]?.withdrawal);
+    assert.equal(paid.stale, false);
+    assert.equal(paid.requiredConfirmations, 2);
+    missingHead = true;
+    assert.deepEqual(await order.get("me/settlement", 503), {
+      error: "CHAIN_UNAVAILABLE",
+      stale: true,
+      lastSyncedBlock: paid.block,
+    });
+    missingHead = false;
     await client.revert({ id: beforeWithdrawal });
     await client.mine({ blocks: 2 });
     assert.equal((await publicRead()).credits[0]?.withdrawn, null);
+    const rolledBack = await statement();
+    assert.equal(rolledBack.block, paid.block);
+    assert.notEqual(rolledBack.hash, paid.hash);
+    assert.equal(rolledBack.credits[0]?.withdrawal, null);
+    assert.equal(rolledBack.credits[0].withdraw?.method, "withdraw");
     const refundPaid = await execute(order, buyer, firstPath, "withdraw");
     await client.mine({ blocks: 1 });
     // The transaction still appears in its block and the log query still
@@ -660,7 +681,7 @@ await withAnvil(chain.id, async (port) => {
       "unseen",
     );
     assert.equal((await merchant.get<Budget>(campaignPath)).reclaimed, "10");
-    type Statement = Awaited<ReturnType<NonNullable<Checkout["statement"]>>>;
+    await client.mine({ blocks: 1 });
     const report = await merchant.get<Statement>("me/settlement");
     assert.equal(report.campaigns.length, 2);
     const refundStatement = await order.get<Statement>("me/settlement");

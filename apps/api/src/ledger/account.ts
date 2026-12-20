@@ -1,3 +1,5 @@
+import { metaEarthTestnetId } from "@novera/protocol";
+import type { ReadSnapshot } from "../checkout/chain.ts";
 import type { Address, Hex } from "viem";
 import { action, campaignActions, orderActions } from "../checkout/orders.ts";
 import { CheckoutError } from "../checkout/store.ts";
@@ -129,24 +131,63 @@ export function accountStatement(snapshot: Snapshot, wallet: Address, activity?:
   };
 }
 
+export class StatementUnavailable extends CheckoutError {
+  readonly lastSyncedBlock: string | null;
+  constructor(last: Snapshot | undefined) {
+    super(503, "CHAIN_UNAVAILABLE");
+    this.lastSyncedBlock = last ? String(last.height) : null;
+  }
+}
+
 export function statementReader(
   read: () => Promise<Snapshot>,
-  contract: Address,
+  expected: { contract: Address; policy: 0 | 1; confirmations: number; head: ReadSnapshot },
   activity?: Activity,
 ) {
   let inflight: Promise<Snapshot> | undefined;
   let last: Snapshot | undefined;
-  let checkedAt = 0;
-  return async (wallet: Address) => {
-    if (!last || Date.now() - checkedAt > 10_000) {
-      inflight ??= read().finally(() => {
-        inflight = undefined;
-      });
-      last = await inflight;
-      checkedAt = Date.now();
+  let syncedAt = 0;
+  async function refresh() {
+    // A height alone cannot distinguish two forks. Reuse a recent statement
+    // only while its observed tip is still the canonical head.
+    if (last && Date.now() >= syncedAt && Date.now() - syncedAt < 10_000) {
+      const tip = await expected.head();
+      if (
+        tip.blockNumber === last.latest &&
+        tip.blockHash === last.latestHash &&
+        tip.timestamp >= last.timestamp &&
+        tip.timestamp - last.timestamp <= 150n
+      )
+        return last;
     }
-    if (last.contract !== contract || last.timestamp < BigInt(Math.floor(Date.now() / 1000)) - 150n)
-      throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
-    return accountStatement(last, wallet, activity);
+    const next = await read();
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    if (
+      next.contract !== expected.contract ||
+      next.chainId !== metaEarthTestnetId ||
+      next.policy !== expected.policy ||
+      next.confirmations < BigInt(expected.confirmations) ||
+      next.latest - next.height + 1n !== next.confirmations ||
+      next.timestamp < now - 150n ||
+      next.timestamp > now + 30n
+    )
+      throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
+    last = next;
+    syncedAt = Date.now();
+    return next;
+  }
+  return async (wallet: Address) => {
+    inflight ??= refresh().finally(() => {
+      inflight = undefined;
+    });
+    const current = await inflight.catch(() => {
+      throw new StatementUnavailable(last);
+    });
+    return {
+      ...accountStatement(current, wallet, activity),
+      stale: false,
+      latestBlock: String(current.latest),
+      requiredConfirmations: expected.confirmations,
+    };
   };
 }

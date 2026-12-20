@@ -84,10 +84,15 @@ export function createCheckout({
   const domain = permitDomain(chainId, address);
   if (identity && identity.contract !== address) throw new RangeError("Wrong ME ID deployment.");
   const store = openCheckoutStore(path, chainId, address, !!identity);
-  const statement =
-    ledger && statementReader(ledger, address, (id, height) => store.activity(id, height));
   const profile = identity ? "meId" : "wallet";
   const mode = eligibilityMode[profile];
+  const statement =
+    ledger &&
+    statementReader(
+      ledger,
+      { contract: address, policy: mode, confirmations, head: read },
+      (id, height) => store.activity(id, height),
+    );
   const merchant = (offer: Offer) =>
     identity ? store.merchantScope(offer.campaignId) : walletMerchantScope(offer.owner);
   async function allowIdentity() {

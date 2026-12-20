@@ -147,6 +147,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
       hash: block.hash,
       timestamp: block.timestamp,
       latest: tip.number,
+      latestHash: tip.hash,
       confirmations: tip.number - height + 1n,
       events: logs.length,
       balance,

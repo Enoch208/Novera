@@ -367,7 +367,7 @@ export function createCheckout({
   }
 
   function track(wallet: Address, key: string, input: TransactionInput) {
-    return store.once({ wallet, key, operation: "track", input }, async () => {
+    return store.once({ wallet, key, operation: "track", input }, () => {
       store.intent(input.id, wallet, input.operation);
       return () => store.track(input.id, input.hash, id());
     });
@@ -428,7 +428,7 @@ export function createCheckout({
   }
 
   function revoke(wallet: Address, key: string, orderId: Hex) {
-    return store.once({ wallet, key, operation: "revoke", input: orderId }, async () => {
+    return store.once({ wallet, key, operation: "revoke", input: orderId }, () => {
       if (store.purchase(orderId, wallet).wallet !== wallet)
         throw new CheckoutError(403, "BUYER_ONLY");
       return () => store.revoke(orderId);
@@ -516,6 +516,8 @@ export function createCheckout({
     revoke,
     proof,
     statement,
-    close: store.close,
+    close() {
+      store.close();
+    },
   } as const;
 }

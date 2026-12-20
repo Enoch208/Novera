@@ -27,7 +27,9 @@ try {
     statePath: local("me.sqlite"),
   };
   if (mode === "smoke") {
-    const funding = JSON.parse(await readFile(local("me-funding.json"), "utf8"));
+    const funding = JSON.parse(await readFile(local("me-funding.json"), "utf8")) as Parameters<
+      typeof settle
+    >[1];
     const result = await settle(
       setup,
       funding,
@@ -36,14 +38,16 @@ try {
         first: account(process.env.NOVERA_TESTNET_FIRST_REFERRER_KEY),
         second: account(process.env.NOVERA_TESTNET_REFERRER_KEY),
       },
-      (step, hash) => console.log(step, hash),
+      (step, hash) => {
+        process.stdout.write(step + " " + hash + "\n");
+      },
     );
     await save("me-sale.json", result);
   } else {
     check(mode === "status" || mode === "fund", "EXPECTED_STATUS_FUND_OR_SMOKE");
     const result = await run(setup, mode === "fund");
     if (result.manifest) await save("me-funding.json", result.manifest);
-    console.log(JSON.stringify(result, null, 2));
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
   }
 } catch (error) {
   safeError(error);

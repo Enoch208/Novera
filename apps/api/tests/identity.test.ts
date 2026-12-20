@@ -11,15 +11,15 @@ const ok = { hasMeId: true, info };
 const missing = { hasMeId: false, info: null };
 function fixture() {
   const identity = {
-    getMeIdBySubAccount: vi.fn(async (): Promise<unknown> => ok),
-    getMeIdByDid: vi.fn(async (): Promise<unknown> => ok),
-    getMeIdByAddress: vi.fn(async (): Promise<unknown> => ok),
+    getMeIdBySubAccount: vi.fn((): Promise<unknown> => Promise.resolve(ok)),
+    getMeIdByDid: vi.fn((): Promise<unknown> => Promise.resolve(ok)),
+    getMeIdByAddress: vi.fn((): Promise<unknown> => Promise.resolve(ok)),
   };
   const wallet = {
     convert0xToMeAddress: (a: string) => (a === signer.address ? sub : main),
     convertMeTo0xAddress: (a: string) => (a === sub ? signer.address : "0x" + "e".repeat(40)),
   };
-  const lookup = hubLookup(async () => ({ wallet, identity }), 50);
+  const lookup = hubLookup(() => Promise.resolve({ wallet, identity }), 50);
   return { lookup, identity };
 }
 
@@ -54,7 +54,7 @@ it("keeps malformed, contradictory, timed out and missing lookups distinct", asy
   expect(await lookup(signer.address)).toBe("unavailable");
 });
 it("only looks up the consenting session and exposes no identity payload", async () => {
-  const lookup = vi.fn(async () => "linked" as const);
+  const lookup = vi.fn(() => Promise.resolve("linked" as const));
   const origin = "https://shop.example";
   const app = createApi(origin, undefined, lookup);
   const post = (path: string, body: unknown) =>
@@ -74,7 +74,8 @@ it("only looks up the consenting session and exposes no identity payload", async
     signature: await signer.signMessage({ message }),
   });
   const { csrfToken } = (await auth.json()) as { csrfToken: string };
-  const cookie = auth.headers.get("set-cookie")!.split(";")[0]!;
+  const cookie = auth.headers.get("set-cookie")?.split(";")[0];
+  if (!cookie) throw Error("Missing session cookie.");
   const headers = { origin, cookie, "X-CSRF-Token": csrfToken, "X-ME-ID-Consent": "lookup" };
   const path = origin + "/api/me/eligibility";
   expect((await app.request(path)).status).toBe(401);
@@ -91,6 +92,6 @@ it("only looks up the consenting session and exposes no identity payload", async
     mode: "wallet",
     network: "testnet",
     layer: "hub",
-    checkedAt: expect.any(String),
+    checkedAt: expect.any(String) as unknown,
   });
 });

@@ -6,7 +6,7 @@ try {
   if (mode !== "sync" && mode !== "rebuild" && mode !== "compare")
     throw Error("Invalid ledger command");
   const { campaigns, receipts, credits, ...state } = await hubLedger(mode);
-  console.log(
+  process.stdout.write(
     JSON.stringify(
       {
         ...state,
@@ -16,9 +16,9 @@ try {
         credits: credits.length,
         withdrawn: credits.filter((c) => c.withdrawn).length,
       },
-      (_, v) => (typeof v === "bigint" ? String(v) : v),
+      (_, v: unknown) => (typeof v === "bigint" ? String(v) : v),
       2,
-    ),
+    ) + "\n",
   );
 } catch (error) {
   safeError(error);

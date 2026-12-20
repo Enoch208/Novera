@@ -25,10 +25,11 @@ const auth = await post("verify", {
 });
 assert.equal(auth.status, 200);
 const { csrfToken } = (await auth.json()) as { csrfToken: string };
-const cookie = auth.headers.get("set-cookie")!.split(";")[0]!;
+const cookie = auth.headers.get("set-cookie")?.split(";")[0];
+if (!cookie) throw Error("Missing session cookie.");
 const response = await app.request(origin + "/api/me/eligibility", {
   headers: { origin, cookie, "X-CSRF-Token": csrfToken, "X-ME-ID-Consent": "lookup" },
 });
 const result = (await response.json()) as { status: string };
-console.log(JSON.stringify({ ...result, sdk: "1.0.1", controlVerified: true }));
+process.stdout.write(JSON.stringify({ ...result, sdk: "1.0.1", controlVerified: true }) + "\n");
 if (response.status !== 200 || result.status !== "missing") process.exitCode = 2;

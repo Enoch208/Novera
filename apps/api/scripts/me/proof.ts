@@ -268,7 +268,7 @@ export async function verify(
           e.args.campaignId === campaigns[i]?.campaignId &&
           e.args.owner === owner &&
           e.args.funding === 10n * unit &&
-          e.args.termsHash === campaigns[i]?.termsHash,
+          e.args.termsHash === campaigns[i].termsHash,
       ),
     "WRONG_FUNDING",
   );
@@ -334,7 +334,6 @@ export async function verify(
 
   // Only an explicit archive limitation permits reconstruction. Timeouts,
   // missing receipts and contradictory historical values remain failures.
-  let pruned = false;
   async function archive<T>(query: Promise<T>): Promise<T | null> {
     try {
       return await query;
@@ -342,11 +341,10 @@ export async function verify(
       if (
         !(error instanceof BaseError) ||
         !/missing trie node|historical state (?:is )?(?:not available|unavailable|pruned)|state has been pruned|no state available for block/i.test(
-          error.details ?? "",
+          error.details,
         )
       )
         throw error;
-      pruned = true;
       return null;
     }
   }
@@ -414,6 +412,17 @@ export async function verify(
       return fee;
     }),
   );
+  const pruned = [
+    authority,
+    mode,
+    code,
+    balance,
+    escrow,
+    rewards,
+    credits,
+    ...budgets,
+    ...fees,
+  ].some((value) => value === null);
   let currentBlock = tip.number;
   let current: bigint;
   if (pruned) {

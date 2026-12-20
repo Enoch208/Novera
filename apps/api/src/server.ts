@@ -13,7 +13,9 @@ const app = createApi(webOrigin, checkout);
 
 const server = serve(
   { fetch: app.fetch, hostname: "127.0.0.1", port: Number(port) },
-  ({ address, port }) => console.log(`Novera API listening on http://${address}:${port}`),
+  ({ address, port }) => {
+    process.stdout.write(`Novera API listening on http://${address}:${String(port)}\n`);
+  },
 );
 
 function shutdown() {

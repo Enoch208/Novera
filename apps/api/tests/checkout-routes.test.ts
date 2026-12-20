@@ -31,9 +31,9 @@ async function client(offline = false, identity?: IdentityPolicy) {
     ...(identity ? { identity } : {}),
     address,
     signer,
-    read: async () => {
+    read: () => {
       if (offline) throw new Error("internal RPC configuration");
-      return { timestamp: 1000n, blockNumber: 30n };
+      return Promise.resolve({ timestamp: 1000n, blockNumber: 30n });
     },
   });
   opened.push(checkout);
@@ -52,7 +52,8 @@ async function client(offline = false, identity?: IdentityPolicy) {
     nonce,
     signature: await owner.signMessage({ message }),
   });
-  const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
+  const cookie = response.headers.get("set-cookie")?.split(";")[0];
+  if (!cookie) throw Error("Missing session cookie.");
   const { csrfToken } = (await response.json()) as { csrfToken: string };
   const headers = { cookie, "x-csrf-token": csrfToken, "idempotency-key": "prepare-test" };
   return { post, headers, app };
@@ -187,7 +188,9 @@ it("rejects unauthenticated settlement reads and client-supplied transaction fie
 });
 
 it("requires separate checkout consent before any identity lookup, even on replay", async () => {
-  const resolve = vi.fn(async () => ({ status: "linked", did: "private-test-account" }) as const);
+  const resolve = vi.fn(() =>
+    Promise.resolve({ status: "linked", did: "private-test-account" } as const),
+  );
   const { post, headers } = await client(
     false,
     identityPolicy(address, generatePrivateKey(), resolve),
@@ -213,7 +216,7 @@ it("requires separate checkout consent before any identity lookup, even on repla
   expect(resolve).toHaveBeenCalledExactlyOnceWith(owner.address);
 });
 it("avoids an identity lookup when the settlement network cannot be confirmed", async () => {
-  const resolve = vi.fn(async () => ({ status: "missing" }) as const);
+  const resolve = vi.fn(() => Promise.resolve({ status: "missing" } as const));
   const { post, headers } = await client(
     true,
     identityPolicy(address, generatePrivateKey(), resolve),

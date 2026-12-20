@@ -23,9 +23,9 @@ it("starts in Node and completes wallet sign-in and sign-out over loopback", asy
   const signal = AbortSignal.timeout(7_000);
   try {
     const [output] = await Promise.race([
-      once(server.stdout, "data", { signal }),
+      once(server.stdout, "data", { signal }) as Promise<unknown[]>,
       exit.then(([code]) => {
-        throw new Error(`API exited before listening (code ${code}).`);
+        throw new Error(`API exited before listening (code ${String(code)}).`);
       }),
     ]);
     const base = String(output).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];

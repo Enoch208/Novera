@@ -27,8 +27,10 @@ export function ledgerStore(path: string, scope: string) {
       .prepare("SELECT event FROM chain_events WHERE scope=? AND height<? ORDER BY height,idx")
       .all(scope, height)
       .map((row) => {
-        const log = JSON.parse(String(row.event));
-        return { ...log, blockNumber: BigInt(log.blockNumber) } as Mined;
+        const log = JSON.parse(String(row.event)) as Omit<Mined, "blockNumber"> & {
+          blockNumber: string;
+        };
+        return { ...log, blockNumber: BigInt(log.blockNumber) };
       });
   }
   function save(
@@ -73,5 +75,12 @@ export function ledgerStore(path: string, scope: string) {
       throw error;
     }
   }
-  return { checkpoint, before, save, close: () => db.close() };
+  return {
+    checkpoint,
+    before,
+    save,
+    close() {
+      db.close();
+    },
+  };
 }

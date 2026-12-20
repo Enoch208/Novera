@@ -43,6 +43,7 @@ jobs:
           pnpm codegen
           pnpm typecheck
       - run: pnpm typecheck
+      - run: pnpm lint:api
       - run: pnpm lint:market
       - run: pnpm format:check
       - name: Check contracts and generated interfaces

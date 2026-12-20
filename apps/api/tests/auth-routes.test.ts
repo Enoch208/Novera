@@ -25,8 +25,10 @@ async function login() {
   const proof = { ...account, nonce, signature };
   const response = await post("verify", proof);
   expect(response.status).toBe(200);
-  const header = response.headers.get("set-cookie")!;
-  const cookie = header.split(";")[0]!;
+  const header = response.headers.get("set-cookie");
+  if (!header) throw Error("Missing session header.");
+  const cookie = header.split(";")[0];
+  if (!cookie) throw Error("Missing session cookie.");
   const session = (await response.json()) as { csrfToken: string };
   return { post, proof, response, header, cookie, session };
 }
@@ -44,8 +46,8 @@ describe("wallet auth HTTP routes", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(session).toEqual({
       ...account,
-      csrfToken: expect.stringMatching(/^[0-9a-f]{64}$/),
-      expiresAt: expect.any(String),
+      csrfToken: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
+      expiresAt: expect.any(String) as unknown,
     });
     expect(cookie).not.toContain(session.csrfToken);
     const replay = await post("verify", proof);

@@ -25,7 +25,7 @@ export async function settle(
   setup: Setup,
   funding: Funding,
   wallets: Accounts,
-  progress: (step: string, hash: Hex) => void,
+  progress: (step: string, hash: Hex) => void | Promise<void>,
 ) {
   const { owner, signer, path, statePath, transport, checkpoint, maxGasPrice } = setup;
   const { buyer, first, second } = wallets;
@@ -101,7 +101,7 @@ export async function settle(
     ) => {
       const saved = purchases.find(index);
       const q: Quote = saved
-        ? JSON.parse(saved.proposal)
+        ? (JSON.parse(saved.proposal) as Quote)
         : await api.quote(buyer.address, randomUUID(), input);
       check(
         q.transaction.to === address &&

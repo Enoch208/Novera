@@ -26,7 +26,8 @@ export function journal(path: string, owner: PrivateKeyAccount, signer: Address)
         signer,
         String(timestamp + 86400n),
       );
-      const run = db.prepare("SELECT * FROM runs WHERE owner=?").get(owner.address)!;
+      const run = db.prepare("SELECT * FROM runs WHERE owner=?").get(owner.address);
+      check(run, "MISSING_RUN");
       check(run.signer === signer, "SIGNER_CHANGED");
       return String(run.expiry);
     },
@@ -46,7 +47,9 @@ export function journal(path: string, owner: PrivateKeyAccount, signer: Address)
         entry.proposal,
       );
     },
-    close: () => db.close(),
+    close() {
+      db.close();
+    },
   };
 }
 
@@ -85,12 +88,12 @@ export async function submit(
   });
   const hash = keccak256(serializedTransaction);
   check(!existing || existing.hash === hash, "TRANSACTION_CHANGED");
-  let receipt = await client.getTransactionReceipt({ hash }).catch((error) => {
+  let receipt = await client.getTransactionReceipt({ hash }).catch((error: unknown) => {
     if (!(error instanceof TransactionReceiptNotFoundError)) throw error;
   });
   if (!receipt) {
     if (proposal) {
-      const { permit } = JSON.parse(proposal);
+      const { permit } = JSON.parse(proposal) as { permit: { deadline: string } };
       check(BigInt(permit.deadline) > block.timestamp, "PERMIT_EXPIRED");
     }
     const balance = await client.getBalance({ address });

@@ -11,27 +11,29 @@ type Chain = { chainId?: number; age?: number; mode?: number; changed?: boolean 
 function reader({ chainId = 400, age = 0, mode = 0, changed = false }: Chain) {
   const transport = custom(
     {
-      async request({ method, params }: { method: string; params: unknown[] }) {
-        if (method === "eth_chainId") return toHex(chainId);
-        if (method === "eth_getBlockByNumber") {
-          const latest = params[0] === "latest";
-          if (!latest) expect(params[0]).toBe("0x14");
-          return {
-            timestamp: toHex(now() - age),
-            number: "0x14",
-            transactions: [],
-            hash: toHex(!latest && changed ? 2 : 1, { size: 32 }),
-          };
-        }
-        if (method === "eth_call") {
-          expect(params[1]).toBe("0x14");
-          const call = params[0] as { data: string; to: string };
-          expect(call.to).toBe(address);
-          if (call.data === toFunctionSelector("MODE()")) return toHex(mode, { size: 32 });
-          expect(call.data).toBe(toFunctionSelector("PERMIT_SIGNER()"));
-          return padHex(signer);
-        }
-        throw new Error("Unexpected request " + method);
+      request({ method, params }: { method: string; params: unknown[] }) {
+        return Promise.resolve().then(() => {
+          if (method === "eth_chainId") return toHex(chainId);
+          if (method === "eth_getBlockByNumber") {
+            const latest = params[0] === "latest";
+            if (!latest) expect(params[0]).toBe("0x14");
+            return {
+              timestamp: toHex(now() - age),
+              number: "0x14",
+              transactions: [],
+              hash: toHex(!latest && changed ? 2 : 1, { size: 32 }),
+            };
+          }
+          if (method === "eth_call") {
+            expect(params[1]).toBe("0x14");
+            const call = params[0] as { data: string; to: string };
+            expect(call.to).toBe(address);
+            if (call.data === toFunctionSelector("MODE()")) return toHex(mode, { size: 32 });
+            expect(call.data).toBe(toFunctionSelector("PERMIT_SIGNER()"));
+            return padHex(signer);
+          }
+          throw new Error("Unexpected request " + method);
+        });
       },
     },
     { retryCount: 0 },

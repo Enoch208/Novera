@@ -12,7 +12,7 @@ async function tick(send: boolean) {
   const ids = dueOrders(ledger.receipts, ledger.timestamp);
   const report = { height: String(ledger.height), mature: ids.length, broadcastEnabled: send };
   if (!send) {
-    console.log(JSON.stringify(report));
+    process.stdout.write(JSON.stringify(report) + "\n");
     return;
   }
   const key = process.env.NOVERA_TESTNET_KEEPER_KEY;
@@ -41,7 +41,7 @@ async function tick(send: boolean) {
     },
     ids,
   );
-  console.log(JSON.stringify({ ...report, ...result }));
+  process.stdout.write(JSON.stringify({ ...report, ...result }) + "\n");
   if (result.failed) throw Error("Finalization deferred");
 }
 process.umask(0o077);

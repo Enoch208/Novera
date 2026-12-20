@@ -62,7 +62,7 @@ export function createWalletAuth(webOrigin: string) {
     if (
       !account.success ||
       account.data.address !== session.address ||
-      account.data.chainId !== session.chainId
+      !Object.is(account.data.chainId, session.chainId)
     ) {
       sessions.delete(key);
       return null;

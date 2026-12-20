@@ -24,7 +24,7 @@ await withAnvil(chainId, async (port) => {
   try {
     const owner = wallet(),
       signer = wallet();
-    const url = "http://127.0.0.1:" + port;
+    const url = "http://127.0.0.1:" + String(port);
     const transport = http(url, { retryCount: 0 });
     const client = createTestClient({ transport, mode: "anvil", cacheTime: 0 }).extend(
       publicActions,
@@ -52,7 +52,11 @@ await withAnvil(chainId, async (port) => {
       retryCount: 0,
       fetchFn: async (input, init) => {
         const response = await fetch(input, init);
-        if (String(init?.body).includes("eth_sendRawTransaction") && ++sent === 2)
+        if (
+          typeof init?.body === "string" &&
+          init.body.includes("eth_sendRawTransaction") &&
+          ++sent === 2
+        )
           throw new Error("Lost response");
         return response;
       },
@@ -63,7 +67,8 @@ await withAnvil(chainId, async (port) => {
     const { manifest } = await run(setup, true);
     assert(manifest);
     assert.equal(manifest.offers.length, 2);
-    assert.notEqual(manifest.offers[0]!.campaignId, manifest.offers[1]!.campaignId);
+    assert(manifest.offers[0] && manifest.offers[1]);
+    assert.notEqual(manifest.offers[0].campaignId, manifest.offers[1].campaignId);
     assert.equal(await client.getBalance({ address: manifest.contract }), 20n * evmUnitsPerUmec);
     const retry = await run(setup, true);
     assert.deepEqual(retry.manifest, manifest);
@@ -136,8 +141,10 @@ await withAnvil(chainId, async (port) => {
         toBlock: "latest",
       });
       assert.equal(uniqueLogs(manifest.contract, [...logs, ...logs]).length, logs.length);
+      const [firstLog] = logs;
+      assert(firstLog);
       assert.throws(
-        () => uniqueLogs(manifest.contract, [...logs, { ...logs[0]!, data: "0x11" }]),
+        () => uniqueLogs(manifest.contract, [...logs, { ...firstLog, data: "0x11" }]),
         /LEDGER_MISMATCH/,
       );
       const proof = buildProof(manifest, sale);
@@ -234,7 +241,7 @@ await withAnvil(chainId, async (port) => {
     assert.deepEqual(repaired.campaigns, initial.campaigns);
     assert.equal(repaired.receipts.length, 0);
     assert.deepEqual(await reconcile(config, "compare"), repaired);
-    console.log(
+    process.stdout.write(
       JSON.stringify({
         reorgRecovered: true,
         network: "local-anvil",
@@ -243,7 +250,7 @@ await withAnvil(chainId, async (port) => {
         totalDepositUmec: "20",
         lostResponseRecovered: true,
         duplicateFunding: 0,
-      }),
+      }) + "\n",
     );
   } finally {
     await rm(dir, { force: true, recursive: true });

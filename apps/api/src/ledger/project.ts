@@ -43,7 +43,7 @@ export function uniqueLogs(address: Address, raw: readonly Log[]) {
         log.logIndex !== null &&
         log.transactionIndex !== null,
     );
-    const key = log.transactionHash + ":" + log.logIndex;
+    const key = log.transactionHash + ":" + String(log.logIndex);
     const existing = unique.get(key);
     invariant(
       !existing ||
@@ -80,7 +80,8 @@ export function project(address: Address, logs: Mined[]) {
   }
   let creditLiability = 0n;
   for (const [index, event] of decoded.entries()) {
-    const log = logs[index]!;
+    const log = logs[index];
+    invariant(log);
     switch (event.eventName) {
       case "CampaignFunded": {
         const { campaignId, owner, termsHash, funding: deposit } = event.args;
@@ -152,7 +153,8 @@ export function project(address: Address, logs: Mined[]) {
   for (const [id, group] of orders) {
     const receipt = orderReceipt(metaEarthTestnetId, address, id, group);
     invariant(receipt);
-    const campaign = campaigns.get(receipt.campaignId)!;
+    const campaign = campaigns.get(receipt.campaignId);
+    invariant(campaign);
     if (!receipt.resolution) {
       campaign.reserved += BigInt(receipt.reward);
       paymentEscrow += BigInt(receipt.price);

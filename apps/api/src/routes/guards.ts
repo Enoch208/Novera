@@ -5,6 +5,10 @@ import { bodyLimit } from "hono/body-limit";
 export const cookie = "__Host-novera_session";
 export type Env = { Bindings: { incoming: IncomingMessage } };
 
+function directPeer(env?: Partial<Env["Bindings"]>) {
+  return env?.incoming?.socket.remoteAddress ?? "unknown";
+}
+
 export function limitAttempts(max: number): MiddlewareHandler<Env> {
   const attempts = new Map<string, number>();
   let resetAt = 0;
@@ -15,7 +19,7 @@ export function limitAttempts(max: number): MiddlewareHandler<Env> {
       resetAt = now + 300_000;
     }
     // Use the direct peer. Forwarding headers are not a trusted client identifier.
-    const peer = c.env?.incoming?.socket.remoteAddress ?? "unknown";
+    const peer = directPeer(c.env);
     const count = attempts.get(peer) ?? 0;
     if (count >= max || (count === 0 && attempts.size >= 4_096)) {
       c.header("Retry-After", String(Math.ceil((resetAt - now) / 1000)));

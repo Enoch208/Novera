@@ -38,6 +38,7 @@
     "market:build": "pnpm --filter @novera/market-contracts build",
     "market:test": "pnpm --filter @novera/market-contracts test",
     "market:abi": "pnpm --filter @novera/market-contracts abi",
+    "lint:api": "eslint apps/api/src apps/api/scripts apps/api/tests",
     "lint:market": "eslint apps/web apps/market-api packages/market-protocol packages/market-contracts packages/sdk"
   },
   "devDependencies": {

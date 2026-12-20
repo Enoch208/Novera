@@ -8,6 +8,7 @@ import {
 import {
   createPublicClient,
   isAddressEqual,
+  isHash,
   keccak256,
   zeroHash,
   type Address,
@@ -62,7 +63,7 @@ export function settlementReader(
     if (
       chainId !== metaEarthTestnetId ||
       (pin && anchor?.hash !== pin.checkpoint) ||
-      !head.hash ||
+      !isHash(head.hash) ||
       head.timestamp < now - 120n ||
       head.timestamp > now + 30n
     ) {

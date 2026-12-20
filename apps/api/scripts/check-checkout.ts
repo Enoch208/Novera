@@ -88,7 +88,7 @@ async function login(base: string, wallet: PrivateKeyAccount) {
     assert.equal(
       response.status,
       status,
-      path + " returned " + response.status + " " + JSON.stringify(result),
+      path + " returned " + String(response.status) + " " + JSON.stringify(result),
     );
     return result as T;
   };
@@ -96,7 +96,7 @@ async function login(base: string, wallet: PrivateKeyAccount) {
 }
 
 await withAnvil(chain.id, async (port) => {
-  const transport = http("http://127.0.0.1:" + port, { retryCount: 0, timeout: 5000 });
+  const transport = http("http://127.0.0.1:" + String(port), { retryCount: 0, timeout: 5000 });
   const client = createTestClient({
     chain,
     mode: "anvil",
@@ -157,7 +157,7 @@ await withAnvil(chain.id, async (port) => {
     await once(server, "listening");
     const bound = server.address();
     assert(bound && typeof bound !== "string");
-    const base = "http://127.0.0.1:" + bound.port;
+    const base = "http://127.0.0.1:" + String(bound.port);
     const merchant = await login(base, owner);
     const recommend = await login(base, referrer);
     const other = await login(base, alternative);
@@ -354,12 +354,12 @@ await withAnvil(chain.id, async (port) => {
         "actions",
       ])
         assert(!body.includes(value));
-      return JSON.parse(body);
+      return JSON.parse(body) as Awaited<ReturnType<Checkout["proof"]>>;
     };
-    assert.equal((await publicRead()).credits[0].withdrawn, null);
+    assert.equal((await publicRead()).credits[0]?.withdrawn, null);
     const refundPaid = await execute(order, buyer, firstPath, "withdraw");
     const proof = await publicRead();
-    assert.equal(proof.credits[0].withdrawn, refundPaid.transactionHash);
+    assert.equal(proof.credits[0]?.withdrawn, refundPaid.transactionHash);
     assert.equal(proof.status, "refunded");
     assert.deepEqual(
       proof.timeline.map((e: { name: string }) => e.name),
@@ -418,16 +418,18 @@ await withAnvil(chain.id, async (port) => {
     assert.equal(refunded?.status, "refunded");
     assert.equal(finalized?.status, "finalized");
     assert.equal(finalized.credits[1]?.payee, alternative.address);
-    assert.equal(finalized.credits[1]?.amount, "2");
-    assert.equal(finalized.credits[1]?.withdrawn, null);
+    assert.equal(finalized.credits[1].amount, "2");
+    assert.equal(finalized.credits[1].withdrawn, null);
     await execute(merchant, owner, secondPath, "withdraw");
     await execute(other, alternative, secondPath, "withdraw");
     const settled = await order.get<Order>(secondPath);
     assert("credits" in settled && settled.credits.every((credit) => credit.withdrawn !== null));
-    const close = (await merchant.get<Budget>(campaignPath)).actions[0]!;
+    const close = (await merchant.get<Budget>(campaignPath)).actions[0];
+    assert(close);
     assert.equal(close.method, "close");
     await submit(owner, close.transaction);
-    const reclaim = (await merchant.get<Budget>(campaignPath)).actions[0]!;
+    const reclaim = (await merchant.get<Budget>(campaignPath)).actions[0];
+    assert(reclaim);
     assert.equal(reclaim.method, "reclaimAvailable");
     await submit(owner, reclaim.transaction);
     assert.equal((await merchant.get<Budget>(campaignPath)).reclaimed, "10");
@@ -468,13 +470,13 @@ await withAnvil(chain.id, async (port) => {
       first.permit.orderId,
     ])
       assert(!csv.includes(hidden));
-    console.log(
+    process.stdout.write(
       JSON.stringify({
         network: "local-anvil",
         fundedCampaigns: 2,
         orders: [refunded.status, finalized.status],
         repeat: "REWARD_ALREADY_EARNED",
-      }),
+      }) + "\n",
     );
   } finally {
     server.close();

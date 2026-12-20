@@ -102,7 +102,7 @@ export async function run(setup: Setup, broadcast: boolean) {
       for (const step of [1, 2]) {
         const saved = state.find(step);
         const draft: Draft = saved
-          ? JSON.parse(saved.proposal)
+          ? (JSON.parse(saved.proposal) as Draft)
           : await api.prepare(
               owner.address,
               randomUUID(),
@@ -174,6 +174,8 @@ export async function run(setup: Setup, broadcast: boolean) {
           gasPrice: proof.gasPrice,
         });
       }
+      const deploymentEntry = state.find(0);
+      check(deploymentEntry, "MISSING_DEPLOYMENT");
       return {
         status,
         manifest: {
@@ -191,7 +193,7 @@ export async function run(setup: Setup, broadcast: boolean) {
           deployment: deployment.transactionHash,
           deploymentBlock: String(deployment.blockNumber),
           deploymentGas: String(deployment.gasUsed),
-          deploymentPrice: state.find(0)!.price,
+          deploymentPrice: deploymentEntry.price,
           endsAt: expiry,
           offers,
         },

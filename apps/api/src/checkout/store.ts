@@ -23,11 +23,11 @@ export type Referral = { campaignId: Hex; code: string; referrer: Address };
 type Write = { wallet: Address; key: string; operation: string; input: unknown };
 type Wire<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: Wire<T[K]> } : T;
 const stringify = (value: unknown) =>
-  JSON.stringify(value, (_, field) => (typeof field === "bigint" ? String(field) : field));
+  JSON.stringify(value, (_, field: unknown) => (typeof field === "bigint" ? String(field) : field));
 
 export function openCheckoutStore(path: string, chainId: number, contract: Address, meId = false) {
   const db = new DatabaseSync(path);
-  const scope = chainId + ":" + contract.toLowerCase() + (meId ? ":meId" : "");
+  const scope = String(chainId) + ":" + contract.toLowerCase() + (meId ? ":meId" : "");
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 3000;
@@ -104,7 +104,7 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
   // winning request commits its record and the exact response returned to the caller.
   async function once<T extends object>(
     { wallet, key, operation, input }: Write,
-    prepare: () => Promise<() => T>,
+    prepare: () => Promise<() => T> | (() => T),
   ): Promise<Wire<T>> {
     const fingerprint = createHash("sha256")
       .update(stringify([operation, input]))
@@ -121,7 +121,7 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       return String(row.result);
     };
     const cached = previous();
-    if (cached) return JSON.parse(cached);
+    if (cached) return JSON.parse(cached) as Wire<T>;
     const save = await prepare();
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -131,7 +131,7 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         db.prepare("INSERT INTO requests VALUES (?, ?, ?, ?, ?)").run(...args, fingerprint, result);
       }
       db.exec("COMMIT");
-      return JSON.parse(result);
+      return JSON.parse(result) as Wire<T>;
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
@@ -225,7 +225,8 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         payment=excluded.payment RETURNING readyAt`,
         )
         .get(scope, id, payment, readyAt);
-      return { readyAt: String(row!.readyAt) };
+      if (!row) throw new CheckoutError(503, "CHECKOUT_UNAVAILABLE");
+      return { readyAt: String(row.readyAt) };
     },
     publish(id: Hex, publicId: string, payment: Hex, resolution: Hex) {
       const row = db
@@ -235,7 +236,8 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         payment=excluded.payment,resolution=excluded.resolution RETURNING publicId`,
         )
         .get(scope, id, publicId, payment, resolution);
-      return { publicId: String(row!.publicId) };
+      if (!row) throw new CheckoutError(503, "CHECKOUT_UNAVAILABLE");
+      return { publicId: String(row.publicId) };
     },
     revoke(id: Hex) {
       db.prepare("DELETE FROM public_receipts WHERE scope=? AND purchase=?").run(scope, id);
@@ -278,7 +280,8 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       const row = db
         .prepare("SELECT trackingId FROM tracking WHERE scope=? AND intent=? AND hash=?")
         .get(scope, id, hash);
-      return { trackingId: row!.trackingId as Hex };
+      if (!row) throw new CheckoutError(503, "CHECKOUT_UNAVAILABLE");
+      return { trackingId: row.trackingId as Hex };
     },
     tracked(trackingId: Hex, wallet: Address) {
       const row = db
@@ -338,6 +341,7 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       const row = db
         .prepare("SELECT code FROM referrals WHERE scope=? AND campaign=? AND referrer=?")
         .get(scope, campaignId, referrer);
+      if (!row) throw new CheckoutError(503, "CHECKOUT_UNAVAILABLE");
       if (meId) {
         if (!binding) throw new CheckoutError(503, "ME_ID_UNAVAILABLE");
         // Keep the original quote commitment intact for receipt recovery. A
@@ -349,10 +353,11 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
           publicCode=CASE WHEN binding=excluded.binding THEN publicCode ELSE excluded.publicCode END,
           binding=excluded.binding RETURNING publicCode`,
           )
-          .get(scope, String(row!.code), code, binding);
-        return { campaignId, referrer, code: String(current!.publicCode) };
+          .get(scope, String(row.code), code, binding);
+        if (!current) throw new CheckoutError(503, "CHECKOUT_UNAVAILABLE");
+        return { campaignId, referrer, code: String(current.publicCode) };
       }
-      return { campaignId, referrer, code: String(row!.code) };
+      return { campaignId, referrer, code: String(row.code) };
     },
     saveQuote(id: Hex, code: string, buyer: Address, nonce: Hex) {
       db.prepare("INSERT INTO quotes VALUES (?, ?, ?, ?, ?)").run(
@@ -364,6 +369,8 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       );
       if (meId) db.prepare("INSERT INTO identity_quotes VALUES(?,?,?)").run(scope, id, code);
     },
-    close: () => db.close(),
+    close() {
+      db.close();
+    },
   };
 }

@@ -39,7 +39,7 @@ const { abi, bytecode } = JSON.parse(await readFile(artifact, "utf8")) as {
 await withAnvil(chain.id, async (port) => {
   const dir = await mkdtemp(join(tmpdir(), "novera-id-"));
   const path = join(dir, "orders.sqlite");
-  const transport = http("http://127.0.0.1:" + port, { retryCount: 0 });
+  const transport = http("http://127.0.0.1:" + String(port), { retryCount: 0 });
   const rpc = createTestClient({
     mode: "anvil",
     chain,
@@ -70,10 +70,10 @@ await withAnvil(chain.id, async (port) => {
     [duplicate.address, "private-referrer"],
   ]);
   let outage = false;
-  const resolve: ResolveIdentity = async (address) => {
-    if (outage) throw Error("Identity service timeout");
+  const resolve: ResolveIdentity = (address) => {
+    if (outage) return Promise.reject(Error("Identity service timeout"));
     const did = identities.get(address);
-    return did ? { status: "linked", did } : { status: "missing" };
+    return Promise.resolve(did ? { status: "linked", did } : { status: "missing" });
   };
   const mined = async (hash: Hex, success = true) => {
     const receipt = await rpc.waitForTransactionReceipt({ hash, timeout: 10000 });
@@ -95,7 +95,9 @@ await withAnvil(chain.id, async (port) => {
     /SETTLEMENT_MISMATCH/,
   );
   const checkpoint = (await rpc.getBlock({ blockNumber: 1n })).hash;
-  const codeHash = keccak256((await rpc.getCode({ address }))!);
+  const code = await rpc.getCode({ address });
+  assert(code);
+  const codeHash = keccak256(code);
   const pin = deploymentPin(
     {
       NOVERA_DEPLOYMENT_TX: deployed.transactionHash,
@@ -214,7 +216,8 @@ await withAnvil(chain.id, async (port) => {
     await act(seller, "refund", one.permit.orderId);
     const view = await api.order(buyer.address, one.permit.orderId);
     assert("credits" in view && view.status === "refunded");
-    await act(buyer, "withdraw", view.credits[0]!.allocationId);
+    assert(view.credits[0]);
+    await act(buyer, "withdraw", view.credits[0].allocationId);
     const share = await api.publish(buyer.address, "proof-first", one.permit.orderId);
     assert.equal((await api.proof(share.publicId)).mode, "meId");
     outage = false;
@@ -249,15 +252,16 @@ await withAnvil(chain.id, async (port) => {
     api.close();
     api = open(key);
     await assert.rejects(api.quote(buyer.address, "restart", b.input), /REWARD_ALREADY_EARNED/);
-    const statement = await api.statement!(seller.address);
+    assert(api.statement);
+    const statement = await api.statement(seller.address);
     assert.equal(statement.metrics.finalized, 1);
     assert.equal(statement.metrics.refunded, 1);
     assert.equal(statement.campaigns.length, 1);
-    assert.equal((await api.statement!(branch.address)).orders.length, 0);
+    assert.equal((await api.statement(branch.address)).orders.length, 0);
     const persisted = await readFile(path);
     for (const value of [...identities.values(), "private-new-binding", key, key.slice(2)])
       assert(!persisted.includes(value));
-    console.log(
+    process.stdout.write(
       JSON.stringify({
         network: "local-anvil",
         identity: "fixture",
@@ -266,7 +270,7 @@ await withAnvil(chain.id, async (port) => {
         retryAfterRefund: true,
         independentMerchant: true,
         rawIdentityStored: false,
-      }),
+      }) + "\n",
     );
   } finally {
     api.close();

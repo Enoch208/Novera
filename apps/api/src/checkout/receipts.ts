@@ -32,7 +32,7 @@ export async function verifyCall(
   expected: Intent,
   head: bigint,
 ) {
-  const tx = await client.getTransaction({ hash }).catch((error) => {
+  const tx = await client.getTransaction({ hash }).catch((error: unknown) => {
     if (!(error instanceof TransactionNotFoundError)) throw error;
   });
   if (!tx) return { status: "unseen" } as const;
@@ -45,8 +45,9 @@ export async function verifyCall(
       tx.value === BigInt(expected.value) &&
       keccak256(tx.input) === expected.dataHash,
   );
-  if (tx.blockNumber === null || tx.blockNumber > head) return { status: "pending" } as const;
-  const receipt = await client.getTransactionReceipt({ hash }).catch((error) => {
+  if (typeof tx.blockNumber !== "bigint" || tx.blockNumber > head)
+    return { status: "pending" } as const;
+  const receipt = await client.getTransactionReceipt({ hash }).catch((error: unknown) => {
     if (!(error instanceof TransactionReceiptNotFoundError)) throw error;
   });
   if (!receipt) return { status: "pending" } as const;
@@ -65,7 +66,12 @@ export async function verifyCall(
     throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
   }
   // ME Hub can omit effectiveGasPrice for a mined legacy transaction.
-  const gasPrice = receipt.effectiveGasPrice ?? (tx.type === "legacy" ? tx.gasPrice : undefined);
+  const gasPrice =
+    typeof receipt.effectiveGasPrice === "bigint"
+      ? receipt.effectiveGasPrice
+      : tx.type === "legacy"
+        ? tx.gasPrice
+        : undefined;
   const details = {
     block: String(blockNumber),
     blockHash,
@@ -84,7 +90,7 @@ export async function verifyCall(
   const events = parseEventLogs({ abi: settlementEvents, logs, strict: true });
   const event = events[0];
   match(
-    receipt.status === "success" &&
+    Object.is(receipt.status, "success") &&
       events.length === 1 &&
       event &&
       (expected.operation === "fund"

@@ -30,7 +30,8 @@ describe("wallet ownership", () => {
       statement: "Sign in to Novera. This request does not authorize a transaction.",
       expirationTime: new Date(challenge.expiresAt),
     });
-    expect(Date.parse(challenge.expiresAt) - fields.issuedAt!.getTime()).toBe(300_000);
+    if (!fields.issuedAt) throw Error("Missing issued time.");
+    expect(Date.parse(challenge.expiresAt) - fields.issuedAt.getTime()).toBe(300_000);
     await expect(service.verify(origin, proof)).resolves.toEqual(account);
     await expect(service.verify(origin, proof)).resolves.toBeNull();
   });

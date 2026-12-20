@@ -42,7 +42,7 @@ async function fixture(draft = input) {
     address,
     signer,
     webOrigin,
-    read: async () => snapshot,
+    read: () => Promise.resolve(snapshot),
     path: ":memory:",
   });
   opened.push(api);

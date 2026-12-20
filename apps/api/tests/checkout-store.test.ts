@@ -16,7 +16,7 @@ it("replays concurrent calls once, scopes keys by wallet and detects conflicts",
   const store = openCheckoutStore(":memory:", 400, contract);
   try {
     let saved = 0;
-    const write = async () => () => ({ id: ++saved, amount: request.input.price });
+    const write = () => () => ({ id: ++saved, amount: request.input.price });
     const results = await Promise.all([store.once(request, write), store.once(request, write)]);
     expect(results[0]).toEqual({ id: 1, amount: String(request.input.price) });
     expect(results[1]).toEqual(results[0]);
@@ -35,13 +35,13 @@ it("rolls back a failed write and lets the caller retry", async () => {
   const store = openCheckoutStore(":memory:", 400, contract);
   try {
     await expect(
-      store.once(request, async () => () => {
+      store.once(request, () => () => {
         store.saveCampaign(offer, id(3));
         throw new Error("interrupted");
       }),
     ).rejects.toThrow("interrupted");
     expect(() => store.campaign(offer.campaignId)).toThrow("CAMPAIGN_UNKNOWN");
-    await store.once(request, async () => () => {
+    await store.once(request, () => () => {
       store.saveCampaign(offer, id(3));
       return offer;
     });
@@ -59,7 +59,7 @@ it("keeps a single payout link across restarts, scoped to chain and contract", a
     const store = openCheckoutStore(path, 400, contract);
     try {
       store.saveCampaign(offer, id(3));
-      await store.once(request, async () => () => store.enroll(link));
+      await store.once(request, () => () => store.enroll(link));
       expect(store.enroll({ ...link, code: "b".repeat(32) })).toEqual(link);
     } finally {
       store.close();
@@ -68,7 +68,7 @@ it("keeps a single payout link across restarts, scoped to chain and contract", a
     try {
       expect(restart.referral(link.code)).toEqual(link);
       expect(
-        await restart.once(request, async () => {
+        await restart.once(request, () => {
           throw new Error("reissued");
         }),
       ).toEqual(link);

@@ -4,6 +4,7 @@ import {
   createPublicClient,
   encodeDeployData,
   http,
+  isHash,
   type Abi,
   type Address,
   type Hex,
@@ -35,7 +36,10 @@ export async function head(client: Client, checkpoint?: Hex) {
   ]);
   check(network === chainId && (!checkpoint || anchor?.hash === checkpoint), "WRONG_NETWORK");
   const now = BigInt(Math.floor(Date.now() / 1000));
-  check(block.hash && block.timestamp >= now - 120n && block.timestamp <= now + 30n, "STALE_RPC");
+  check(
+    isHash(block.hash) && block.timestamp >= now - 120n && block.timestamp <= now + 30n,
+    "STALE_RPC",
+  );
   return block;
 }
 
@@ -57,11 +61,10 @@ export async function creation(signer: Address) {
 
 export function safeError(error: unknown) {
   // RPC errors can contain a complete signed payload or a credential-bearing URL.
-  console.error(
+  const message =
     error instanceof SettlementFailure
       ? error.message
-      : "Settlement check failed. Check the RPC, local configuration and transaction receipts.",
-    error instanceof Error ? error.name : "",
-  );
+      : "Settlement check failed. Check the RPC, local configuration and transaction receipts.";
+  process.stderr.write(message + "\n");
   process.exitCode = 1;
 }

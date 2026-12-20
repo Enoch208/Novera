@@ -39,7 +39,8 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
   try {
     const prior = db.checkpoint();
     if (mode === "compare" && !prior) throw new Error("LEDGER_EMPTY");
-    const height = mode === "compare" ? prior!.height : tip.number - BigInt(confirmations - 1);
+    const height =
+      mode === "compare" && prior ? prior.height : tip.number - BigInt(confirmations - 1);
     invariant(start <= height && height <= tip.number);
     const at = { address, blockNumber: height };
     const [block, deploy, code, authority, policy] = await Promise.all([
@@ -63,7 +64,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
     );
     let from = start;
     if (mode === "compare") {
-      invariant(prior!.hash === block.hash);
+      invariant(prior?.hash === block.hash);
       from = height + 1n;
     } else if (mode === "sync" && prior && prior.height <= height) {
       const anchor = await client.getBlock({ blockNumber: prior.height });
@@ -125,7 +126,7 @@ export async function reconcile(options: Options, mode: "sync" | "rebuild" | "co
         client.readContract({ ...request, functionName: "reclaimed" }),
       ]);
       invariant(
-          terms.owner === campaign.owner &&
+        terms.owner === campaign.owner &&
           campaign.termsHash === termsHash &&
           closed === campaign.closed &&
           reclaimed === campaign.reclaimed &&

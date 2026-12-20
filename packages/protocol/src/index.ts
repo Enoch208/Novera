@@ -4,3 +4,4 @@ export * from "./funding.ts";
 export * from "./money.ts";
 export * from "./permits.ts";
 export * from "./receipt.ts";
+export * from "./checkout.ts";

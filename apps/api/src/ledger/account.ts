@@ -5,7 +5,7 @@ import type { Snapshot } from "./sync.ts";
 
 type Activity = (campaign: Hex, height: bigint) => { optInOpens: number; optInStarts: number };
 
-function merchantMetrics(sales: Snapshot["receipts"]) {
+export function merchantMetrics(sales: Snapshot["receipts"]) {
   const kept = sales.filter((o) => o.status === "finalized");
   const retained = kept.reduce((n, o) => n + BigInt(o.price), 0n);
   const cost = kept.reduce((n, o) => n + BigInt(o.reward), 0n);

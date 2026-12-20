@@ -1,3 +1,4 @@
+import { pilotInput, pilotReport } from "../src/ledger/pilot.ts";
 import { verifySettlementCall } from "../src/ledger/calls.ts";
 import { report } from "./me/export.ts";
 import { accountStatement } from "../src/ledger/account.ts";
@@ -136,6 +137,51 @@ await withAnvil(chainId, async (port) => {
         "withdrawn",
       );
       assert.equal(accountStatement(ledger, wallet().address).orders.length, 0);
+      const visitor = {
+        date: "2026-12-20",
+        role: "buyer",
+        group: "team",
+        device: "desktop",
+        assisted: true,
+        consentToQuote: false,
+        opened: true,
+      };
+      function observe(attempts: unknown[], overrides: Record<string, unknown> = {}) {
+        const input = pilotInput.parse({
+          campaignIds: manifest?.offers.map((o) => o.campaignId),
+          invited: { team: 1, independent: 1 },
+          participants: [{ ...visitor, ...overrides, attempts }],
+        });
+        return pilotReport(input, ledger, [sale.kept, sale.returned], () => false);
+      }
+      const kept = { orderId: sale.kept };
+      const pilot = observe([
+        { orderId: sale.returned },
+        kept,
+        { failureReason: "Repeat attempt refused" },
+      ]);
+      const [team, independent] = pilot.groups;
+      assert(team && independent);
+      assert.equal(team.attempts, 3);
+      assert.equal(team.noConfirmedPayment, 1);
+      assert.equal(team.opened, 1);
+      assert.equal(team.confirmed.paid, 2);
+      assert.equal(team.confirmed.refunded, 1);
+      assert.equal(team.confirmed.finalized, 1);
+      assert.equal(
+        team.confirmed.buyerWithdrawals +
+          team.confirmed.rewardWithdrawals +
+          team.confirmed.sellerWithdrawals,
+        3,
+      );
+      assert.equal(independent.participants, 0);
+      assert.equal(independent.opened, null);
+      assert(!JSON.stringify(pilot).includes(sale.kept));
+      assert.throws(() => observe([kept], { group: "independent" }), /Internal rehearsal/);
+      assert.throws(() => observe([kept, kept]), /Duplicate/);
+      assert.throws(() => observe([{ orderId: zeroHash }]), /unconfirmed/);
+      assert.throws(() => observe([kept], { approvedQuote: "Not approved" }), /consent/);
+      assert.throws(() => observe([{ ...kept, sharedProofId: "x".repeat(32) }]), /public receipt/);
       const logs = await client.getLogs({
         address: manifest.contract,
         fromBlock: 1n,

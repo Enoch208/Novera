@@ -55,5 +55,6 @@ jobs:
           git diff --exit-code packages/market-protocol/src/abi
       - run: pnpm check:market
       - run: pnpm check:checkout
+      - run: pnpm check:me-funding
       - run: pnpm check:settlement
       - run: pnpm build

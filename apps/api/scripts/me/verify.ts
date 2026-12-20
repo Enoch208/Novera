@@ -1,0 +1,21 @@
+import { readFile } from "node:fs/promises";
+import { hubBlockOne, hubTransport, SettlementFailure } from "./network.ts";
+import { verify } from "./proof.ts";
+
+// Public evidence only. Never read .env.me, the API database, or wallet keys.
+try {
+  const evidence = JSON.parse(await readFile(new URL("./testnet.json", import.meta.url), "utf8"));
+  const result = await verify(evidence, hubTransport(), hubBlockOne);
+  console.log(JSON.stringify(result, null, 2));
+} catch (error) {
+  if (error instanceof SettlementFailure) {
+    console.error(error.message);
+    process.exitCode = 1;
+  } else {
+    console.error(
+      "Could not complete live verification.",
+      error instanceof Error ? error.name : "",
+    );
+    process.exitCode = 2;
+  }
+}

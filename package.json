@@ -12,6 +12,8 @@
     "me:status": "pnpm contracts:build && node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts status",
     "me:fund": "pnpm contracts:build && node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts fund",
     "me:smoke": "node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts smoke",
+    "verify:me": "pnpm contracts:build && node apps/api/scripts/me/verify.ts",
+    "check:me-funding": "pnpm contracts:build && node apps/api/scripts/check-me-funding.ts",
     "check:checkout": "pnpm contracts:build && node apps/api/scripts/check-checkout.ts",
     "check:settlement": "pnpm contracts:build && node packages/protocol/scripts/check-settlement.ts",
     "contracts:build": "pnpm --filter @novera/contracts build",

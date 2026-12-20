@@ -58,8 +58,9 @@ for (const [mode, scenario, width] of [
   ["wallet", "cancel", 390],
   ["meId", "finalize", 360],
   ["wallet", "refund", 1440],
-] as const)
-  await withAnvil(chain.id, async (port) => {
+  ["wallet", "expire", 768],
+] as const) {
+  const exercise = async (port: number) => {
     const transport = http("http://127.0.0.1:" + String(port), { retryCount: 0 });
     const rpc = createTestClient({
       mode: "anvil",
@@ -151,6 +152,7 @@ for (const [mode, scenario, width] of [
             );
             page.on("pageerror", (e) => errors.push(e.message));
             page.setDefaultTimeout(15000);
+            if (scenario === "expire" && wallet === buyer) await page.clock.install();
             let connected = false;
             let approval:
               | "deny"
@@ -160,6 +162,7 @@ for (const [mode, scenario, width] of [
               | "finalize"
               | "refund"
               | "cancel"
+              | "expirePickup"
               | "withdraw"
               | "close"
               | "reclaimAvailable"
@@ -256,6 +259,8 @@ for (const [mode, scenario, width] of [
           await shop.page
             .locator('input[name="holdSeconds"]')
             .fill(scenario === "refund" ? "60" : "5");
+          if (scenario === "expire")
+            await shop.page.locator('input[name="pickupMinutes"]').fill("1");
           await shop.click("Review funding");
           await shop.consent();
           await shop.click("Connect and review fees");
@@ -520,12 +525,48 @@ for (const [mode, scenario, width] of [
             await customer.click("Approve withdrawal");
             await customer.wait("Withdrawn");
             assert.equal(await rpc.getBalance({ address }), 2n * evmUnitsPerUmec);
-          } else if (scenario === "cancel") {
-            await customer.click("Cancel order");
-            await customer.wait("Approve cancellation");
-            assert.equal(customer.count(), 2);
-            customer.approve("cancel");
-            await customer.click("Approve cancellation");
+          } else if (scenario === "cancel" || scenario === "expire") {
+            if (scenario === "expire") {
+              await recovery.click("Confirm pickup");
+              await recovery.wait("I received my item");
+              for (const view of [recovery, customer]) {
+                await view.page.clock.fastForward(61000);
+                await view.wait("Refresh the order to check the deadline");
+                assert.equal(
+                  await view.page
+                    .getByRole("button", {
+                      name: /^(I received my item|Confirm pickup|Cancel order|Release missed pickup)$/,
+                    })
+                    .count(),
+                  0,
+                );
+              }
+              await rpc.increaseTime({ seconds: 61 });
+              await rpc.mine({ blocks: 2 });
+              await operator.click("Refresh order");
+              await operator.click("Release missed pickup");
+              await operator.wait("Only the buyer can withdraw");
+              assert.equal(operator.count(), 0);
+              await operator.click("Back");
+              await customer.click("Refresh order");
+              await customer.wait("Pickup ended");
+              assert.equal(
+                await customer.page.getByText("Ready for pickup", { exact: true }).count(),
+                0,
+              );
+              await customer.click("Release missed pickup");
+              await customer.wait("Approve release");
+              assert.equal(customer.count(), 2);
+              customer.approve("expirePickup");
+              await customer.click("Approve release");
+              await customer.wait("Pickup expired");
+            } else {
+              await customer.click("Cancel order");
+              await customer.wait("Approve cancellation");
+              assert.equal(customer.count(), 2);
+              customer.approve("cancel");
+              await customer.click("Approve cancellation");
+            }
             await customer.wait("Refund credit");
             assert.equal(await rpc.getBalance({ address }), 22n * evmUnitsPerUmec);
             await customer.click("Withdraw refund");
@@ -695,4 +736,9 @@ for (const [mode, scenario, width] of [
     } finally {
       server.close();
     }
-  });
+  };
+  // Leave room to advance one pickup window without making the test chain
+  // appear to be in the future to either the checkout API or the ledger.
+  const genesisTime = scenario === "expire" ? Math.floor(Date.now() / 1000) - 70 : undefined;
+  await withAnvil(chain.id, exercise, "paris", genesisTime);
+}

@@ -7,6 +7,7 @@ export async function withAnvil(
   chainId: number,
   exercise: (port: number) => Promise<void>,
   hardfork: "paris" | "cancun" = "paris",
+  genesisTime?: number,
 ) {
   // Only connect to a freshly launched loopback node. No wallet or environment secrets are needed.
   const node = spawn(
@@ -23,6 +24,7 @@ export async function withAnvil(
       String(chainId),
       "--hardfork",
       hardfork,
+      ...(genesisTime === undefined ? [] : ["--timestamp", String(genesisTime)]),
     ],
     { stdio: ["ignore", "pipe", "inherit"] },
   );

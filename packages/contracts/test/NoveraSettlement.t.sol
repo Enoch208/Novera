@@ -7,6 +7,28 @@ import {OrderBook} from "../src/OrderBook.sol";
 import {RewardLedger} from "../src/RewardLedger.sol";
 import {PermitFixture} from "./PermitFixture.sol";
 
+contract WithdrawalReceiver {
+    NoveraSettlement private immutable target;
+    bytes32 private allocation;
+    bool public attempted;
+    bool public accepted;
+
+    constructor(NoveraSettlement settlement) {
+        target = settlement;
+    }
+
+    function collect(bytes32 id) external {
+        allocation = id;
+        target.withdraw(id);
+    }
+
+    receive() external payable {
+        if (attempted) return;
+        attempted = true;
+        (accepted,) = address(target).call(abi.encodeCall(target.withdraw, (allocation)));
+    }
+}
+
 contract NoveraSettlementTest is PermitFixture {
     NoveraSettlement private settlement;
     bytes32 private constant A = "campaign-a";
@@ -183,6 +205,98 @@ contract NoveraSettlementTest is PermitFixture {
         VM.prank(OWNER);
         settlement.withdraw(saleId);
         _check(18, 0, 2);
+    }
+
+    function testWithdrawalCallbackCannotCollectTwice() public {
+        WithdrawalReceiver receiver = new WithdrawalReceiver(settlement);
+        PermitVerifier.OrderPermit memory p = _order(settlement, A, "callback");
+        p.referrer = address(receiver);
+        bytes memory sig = _sign(settlement.orderDigest(p));
+        VM.prank(BUYER);
+        settlement.pay{value: 20}(p, sig);
+        VM.prank(BUYER);
+        settlement.confirmPickup(p.orderId);
+        VM.warp(1060);
+        settlement.finalize(p.orderId);
+        bytes32 allocation = _id(p.orderId, NoveraSettlement.CreditKind.ReferralReward, 0);
+        receiver.collect(allocation);
+        assert(receiver.attempted() && !receiver.accepted());
+        assert(address(receiver).balance == 2 && settlement.claimable(address(receiver)) == 0);
+        VM.expectRevert(NoveraSettlement.NotPayee.selector);
+        receiver.collect(allocation);
+        _check(18, 0, 20);
+    }
+
+    function testFuzzSettlementAccountingAcrossCampaigns(uint32 choices) public {
+        uint256 clock = 1000;
+        uint256 rewards = 20;
+        uint256 outstanding;
+        for (uint256 i; i < 5; ++i) {
+            uint256 choice = (choices >> (5 * i)) & 31;
+            bytes32 id = bytes32(i + 1);
+            address buyer = address(uint160(0x500 + i));
+            VM.deal(buyer, 20);
+            PermitVerifier.OrderPermit memory p = _order(settlement, (choice & 4) == 0 ? A : B, id);
+            p.buyer = buyer;
+            p.buyerTag = keccak256(abi.encode(p.merchantScope, buyer));
+            bytes memory sig = _sign(settlement.orderDigest(p));
+            VM.prank(buyer);
+            settlement.pay{value: 20}(p, sig);
+            _check(rewards, 20, outstanding);
+            assert(
+                settlement.rewardStatus(p.merchantScope, p.buyerTag) == RewardLedger.Status.Pending
+            );
+            uint256 outcome = choice & 3;
+            if (outcome == 0) {
+                VM.prank(buyer);
+                settlement.cancel(id);
+            } else if (outcome == 1) {
+                clock += 100;
+                VM.warp(clock);
+                settlement.expirePickup(id);
+            } else {
+                VM.prank(buyer);
+                settlement.confirmPickup(id);
+                _check(rewards, 20, outstanding);
+                clock += outcome == 2 ? 59 : 60;
+                VM.warp(clock);
+                if (outcome == 2) {
+                    VM.prank(OWNER);
+                    settlement.refund(id);
+                } else {
+                    settlement.finalize(id);
+                    rewards -= 2;
+                    outstanding += 2;
+                }
+            }
+            outstanding += 20;
+            _check(rewards, 0, outstanding);
+            assert(
+                settlement.rewardStatus(p.merchantScope, p.buyerTag)
+                    == (outcome == 3 ? RewardLedger.Status.Finalized : RewardLedger.Status.Unused)
+            );
+            if ((choice & 8) != 0) {
+                bool kept = outcome == 3;
+                bytes32 allocation = _id(
+                    id,
+                    kept
+                        ? NoveraSettlement.CreditKind.SaleProceeds
+                        : NoveraSettlement.CreditKind.BuyerRefund,
+                    0
+                );
+                VM.prank(kept ? OWNER : buyer);
+                settlement.withdraw(allocation);
+                outstanding -= 20;
+                _check(rewards, 0, outstanding);
+            }
+            if (outcome == 3 && (choice & 16) != 0) {
+                bytes32 allocation = _id(id, NoveraSettlement.CreditKind.ReferralReward, 0);
+                VM.prank(REFERRER);
+                settlement.withdraw(allocation);
+                outstanding -= 2;
+                _check(rewards, 0, outstanding);
+            }
+        }
     }
 
     function testClosedOfferRejectsUnusedSignedOrder() public {

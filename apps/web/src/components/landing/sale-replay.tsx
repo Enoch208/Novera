@@ -3,109 +3,101 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { frames, ledger } from "./screens/example-data";
-const steps = [
-  [
-    "Follow Ada’s link",
-    "The buyer pays 20 for lunch and confirms pickup. Offer A reserves 2 for Ada.",
-  ],
-  [
-    "Another order is still open.",
-    "The same buyer tries Tobi’s link. Offer B has 10 available, but this wallet already has a reward on hold at Campus Kitchen.",
-  ],
-  [
-    "Return the first order",
-    "The shop issues a full refund during the 60-second return window. The buyer can withdraw 20 and Ada’s 2 goes back to offer A.",
-  ],
-  [
-    "Buy through Tobi",
-    "The buyer withdraws the refund, pays 20 again and confirms pickup. After 60 seconds, the order is finalized. The shop gets a credit of 20 and Tobi gets 2.",
-  ],
-  [
-    "This shop already rewarded your first purchase.",
-    "The buyer tries Ada’s link again. Offer A still has 10, but this wallet already earned the shop a kept referral. No one is charged.",
-  ],
-  [
-    "One reward paid",
-    "The shop and Tobi withdraw their credits separately. The two offers have 18 left between them.",
-  ],
-] as const;
+import { CopyButton } from "@/components/ui/copy-field";
+import { LiveCheck } from "@/components/settlement/live-check";
+import { RewardFlow } from "@/components/settlement/reward-flow";
+import type { Replay } from "@/lib/settlement/replay";
 
-export function SaleReplay() {
+export function SaleReplay({ replay }: { replay: Replay }) {
+  const { frames, buyer, price, reward } = replay;
   const [step, select] = useState(0);
-  const [playing, play] = useState(false);
+  const [mode, setMode] = useState<"manual" | "playing" | "paused">("manual");
   const last = frames.length - 1;
   function move(next: number) {
-    play(false);
+    setMode("manual");
     select(Math.max(0, Math.min(last, next)));
   }
   useEffect(() => {
-    if (!playing || step === last) return;
+    if (mode !== "playing" || step === last) return;
     const timer = setTimeout(() => {
       select(step + 1);
-      if (step + 1 === last) play(false);
+      if (step + 1 === last) setMode("manual");
     }, 6500);
     return () => {
       clearTimeout(timer);
     };
-  }, [playing, step, last]);
-  const frame = frames[step],
-    description = steps[step];
-  if (!frame || !description) return null;
+  }, [mode, step, last]);
+  const frame = frames[step];
+  if (!frame) return null;
+  const { hash, timestampUtc, block } = frame.at;
   return (
-    <Card>
+    <Card as="section">
       <div
-        className="space-y-5"
+        className="flex flex-col gap-5"
         onKeyDown={(event) => {
-          if (event.key === "ArrowLeft") move(step - 1);
-          if (event.key === "ArrowRight") move(step + 1);
+          if (event.altKey || event.metaKey || event.ctrlKey) return;
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            move(step + (event.key === "ArrowLeft" ? -1 : 1));
+          }
         }}
       >
-        <div className="flex items-center gap-4">
-          <Image
-            src="/demo/products/jollof.webp"
-            width={700}
-            height={561}
-            priority
-            className="h-auto w-20 sm:w-28"
-            alt="Jollof rice, grilled chicken and plantain"
-          />
-          <div>
-            <h2 className="text-lg font-medium">{ledger.offers[0]?.item}</h2>
-            <p className="text-muted text-sm">
-              20 units · 2 per first kept order · Buyer {ledger.orders[0]?.buyer}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <Image
+              src="/demo/products/jollof.webp"
+              width={700}
+              height={561}
+              priority
+              className="h-auto w-20 sm:w-28"
+              alt="Jollof rice, grilled chicken and plantain"
+            />
+            <div>
+              <h2 className="text-lg font-medium">Jollof &amp; grilled chicken</h2>
+              <p className="text-muted text-sm tabular-nums">
+                {price} umec · {reward} umec per first kept order
+              </p>
+            </div>
           </div>
+          <LiveCheck />
         </div>
-        <div aria-live="polite" className="space-y-3">
-          <p className="text-muted text-sm">
-            Step {step + 1} of {frames.length} · {new Date(frame.at * 1000).toUTCString()}
+        <div className="order-2 space-y-3 md:order-1" aria-live="polite" aria-atomic="true">
+          <p className="text-muted text-sm tabular-nums">
+            Step {step + 1} of {frames.length} ·{" "}
+            {frame.blocked ? "Policy check" : timestampUtc.slice(11, 19) + " UTC"}
           </p>
-          <h2 className="font-display text-2xl font-medium">{description[0]}</h2>
-          <p className="text-body max-w-3xl">{description[1]}</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {["A · Ada", "B · Tobi"].map((label, i) => (
-              <div key={label} className="bg-soft rounded-xl p-4">
-                <b>Offer {label}</b>
-                <p className="mt-1">
-                  {frame.available[i]} available · {frame.reserved[i]} reserved
-                </p>
+          <h2 className="font-display text-2xl font-medium">{frame.title}</h2>
+          <p className="text-body max-w-3xl">{frame.detail}</p>
+          <RewardFlow frame={frame} step={step} buyer={buyer} paused={mode === "paused"} />
+          <div className="text-muted flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm tabular-nums">
+            <span>Contract balance · {frame.held} umec</span>
+            {frame.blocked ? (
+              <span>Simulated refusal · No transaction</span>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <a className="text-ink underline-offset-4 hover:underline" href={"#tx-" + hash}>
+                  Block {block}
+                </a>
+                <code className="text-xs" title={hash}>
+                  {hash.slice(0, 7)}…{hash.slice(-5)}
+                </code>
+                <CopyButton
+                  value={hash}
+                  label="Copy transaction hash"
+                  copiedMessage="Transaction hash copied"
+                />
               </div>
-            ))}
+            )}
           </div>
-          <p className="text-muted text-sm">
-            Contract balance · {frame.balance} units · Block {frame.height}
-          </p>
-          {frame.transaction ? (
-            <code className="block text-xs select-all break-all">{frame.transaction}</code>
-          ) : (
-            <p className="text-muted text-sm">Eligibility check only · No transaction</p>
-          )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div
+          className="order-1 flex flex-wrap items-center gap-2 md:order-2"
+          role="group"
+          aria-label="Replay controls"
+        >
           <Button
             variant="secondary"
-            disabled={!step}
+            disabled={step === 0}
             onClick={() => {
               move(step - 1);
             }}
@@ -116,13 +108,13 @@ export function SaleReplay() {
             variant="secondary"
             onClick={() => {
               if (step === last) select(0);
-              play(!playing);
+              setMode(mode === "playing" ? "paused" : "playing");
             }}
           >
-            {step === last ? "Replay" : playing ? "Pause" : "Play"}
+            {step === last ? "Replay" : mode === "playing" ? "Pause" : "Play"}
           </Button>
           {step === last ? (
-            <Button asChild>
+            <Button asChild className="max-sm:px-3">
               <a href="#receipts">Receipts</a>
             </Button>
           ) : (

@@ -1,0 +1,18 @@
+.trace {
+  stroke-dasharray: 5 95;
+  stroke-dashoffset: 5;
+  animation: move 1s var(--ease-edge-out) both;
+}
+.return {
+  animation-delay: 0.85s;
+}
+@keyframes move {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace {
+    display: none;
+  }
+}

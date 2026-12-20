@@ -5,7 +5,14 @@ import {
   walletBuyerTag,
   walletMerchantScope,
 } from "@novera/protocol";
-import { createPublicClient, isAddressEqual, zeroHash, type Address, type Transport } from "viem";
+import {
+  createPublicClient,
+  isAddressEqual,
+  zeroHash,
+  type Address,
+  type Hex,
+  type Transport,
+} from "viem";
 import { CheckoutError, type Offer } from "./store.ts";
 
 export type Snapshot = {
@@ -30,15 +37,20 @@ export type Snapshot = {
   };
 };
 
-export type ReadSnapshot = (offer?: Offer, buyer?: Address) => Promise<Snapshot>;
+export type ReadSnapshot = (
+  offer?: Offer,
+  buyer?: Address,
+  identity?: { scope: Hex; buyerTag: Hex },
+) => Promise<Snapshot>;
 
 export function settlementReader(
   transport: Transport,
   address: Address,
   signer: Address,
+  expectedMode: 0 | 1 = eligibilityMode.wallet,
 ): ReadSnapshot {
   const client = createPublicClient({ transport, cacheTime: 0 });
-  return async (offer, buyer) => {
+  return async (offer, buyer, identity) => {
     const [chainId, head] = await Promise.all([client.getChainId(), client.getBlock()]);
     const now = BigInt(Math.floor(Date.now() / 1000));
     if (
@@ -57,14 +69,16 @@ export function settlementReader(
       client.readContract({ ...at, functionName: "MODE" }),
       client.readContract({ ...at, functionName: "PERMIT_SIGNER" }),
     ]);
-    if (mode !== eligibilityMode.wallet || !isAddressEqual(authority, signer)) {
+    if (mode !== expectedMode || !isAddressEqual(authority, signer)) {
       throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
     }
 
     const snapshot: Snapshot = { blockNumber, blockHash: head.hash, timestamp: head.timestamp };
     if (offer) {
       const args = [offer.campaignId] as const;
-      const scope = walletMerchantScope(offer.owner);
+      if (buyer && (mode === eligibilityMode.meId) !== !!identity)
+        throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
+      const scope = identity?.scope ?? walletMerchantScope(offer.owner);
       const [termsHash, closed, [terms, budget], reclaimed, rewardStatus] = await Promise.all([
         client.readContract({ ...at, functionName: "termsHashOf", args }),
         client.readContract({ ...at, functionName: "closed", args }),
@@ -74,7 +88,7 @@ export function settlementReader(
           ? client.readContract({
               ...at,
               functionName: "rewardStatus",
-              args: [scope, walletBuyerTag(scope, buyer)],
+              args: [scope, identity?.buyerTag ?? walletBuyerTag(scope, buyer)],
             })
           : 0,
       ]);

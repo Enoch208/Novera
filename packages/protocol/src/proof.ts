@@ -7,7 +7,11 @@ const mask = (value: Address) => value.slice(0, 6) + "…" + value.slice(-4);
 
 // Explicit allowlist. A public block reference can be followed to a public
 // transaction, but private checkout data is never included in the response.
-export function publicReceiptV1(receipt: Receipt, times: ReadonlyMap<bigint, bigint>) {
+export function publicReceiptV1(
+  receipt: Receipt,
+  times: ReadonlyMap<bigint, bigint>,
+  mode: "wallet" | "meId" = "wallet",
+) {
   const { payment, pickup, resolution, credits } = receipt;
   if (!resolution || receipt.chainId !== metaEarthTestnetId) throw Error("Incomplete settlement");
   function event(name: string, ref: Pick<typeof payment, "block" | "transaction" | "logIndex">) {
@@ -36,7 +40,7 @@ export function publicReceiptV1(receipt: Receipt, times: ReadonlyMap<bigint, big
     version: 1,
     chainId: receipt.chainId,
     contract: receipt.contract,
-    mode: "wallet",
+    mode,
     asset: "MEC",
     decimals: 18,
     seller: mask(receipt.seller),

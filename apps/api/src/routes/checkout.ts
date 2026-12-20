@@ -58,16 +58,21 @@ export function createCheckoutRoutes(
     return c.json({ error: "CHECKOUT_UNAVAILABLE" }, 503);
   });
 
-  app.post("/api/campaigns/prepare", ...writes, async (c) => {
+  const consent: MiddlewareHandler<CheckoutEnv> = async (c, next) => {
+    if (c.var.checkout.profile === "meId" && c.req.header("X-ME-ID-Consent") !== "checkout")
+      return c.json({ error: "CONSENT_REQUIRED" }, 403);
+    await next();
+  };
+  app.post("/api/campaigns/prepare", ...writes, consent, async (c) => {
     const draft = z.union([campaignInput, offerDraft]).parse(await c.req.json());
     return c.json(await c.var.checkout.prepare(c.var.wallet, c.var.key, draft));
   });
-  app.post("/api/campaigns/:id/links", ...writes, async (c) => {
+  app.post("/api/campaigns/:id/links", ...writes, consent, async (c) => {
     const campaignId = campaignIdInput.parse(c.req.param("id"));
     z.strictObject({}).parse(await c.req.json());
     return c.json(await c.var.checkout.enroll(c.var.wallet, c.var.key, campaignId));
   });
-  app.post("/api/orders/quote", ...writes, async (c) => {
+  app.post("/api/orders/quote", ...writes, consent, async (c) => {
     const input = quoteInput.parse(await c.req.json());
     return c.json(await c.var.checkout.quote(c.var.wallet, c.var.key, input));
   });

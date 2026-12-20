@@ -18,7 +18,7 @@ export function createApi(
   app.get("/api/health", (c) => c.json({ status: "ok" }));
   app.route("/", judgeRoutes());
   app.route("/", createAuthRoutes(webOrigin, auth));
-  app.route("/", eligibilityRoutes(webOrigin, auth, lookup));
+  app.route("/", eligibilityRoutes(webOrigin, auth, lookup, checkout?.profile));
   app.route("/", createCheckoutRoutes(webOrigin, auth, checkout));
   return app;
 }

@@ -9,6 +9,7 @@
   "scripts": {
     "dev:api": "pnpm --filter @novera/api dev",
     "check:me-abi": "pnpm contracts:build && node packages/protocol/scripts/check-abi.ts",
+    "check:identity-checkout": "pnpm contracts:build && node apps/api/scripts/check-identity-checkout.ts",
     "check:me-id": "node apps/api/scripts/check-me-id.ts",
     "check:me": "node packages/protocol/scripts/check-me.ts",
     "me:sync": "node apps/api/scripts/me/ledger.ts sync",

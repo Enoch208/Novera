@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { campaignInput, checkoutAbi, eligibilityMode, metaEarthTestnetId } from "@novera/protocol";
+import {
+  createTestClient,
+  defineChain,
+  http,
+  publicActions,
+  walletActions,
+  type Abi,
+  type Address,
+  type Hex,
+} from "viem";
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { foundry } from "viem/chains";
+import { withAnvil } from "../../../scripts/anvil.ts";
+import { settlementReader } from "../src/checkout/chain.ts";
+import { createCheckout } from "../src/checkout/service.ts";
+import { identityPolicy } from "../src/identity/policy.ts";
+import type { ResolveIdentity } from "../src/identity/hub.ts";
+
+// Separate local deployment. Only the identity provider is replaced by a fixture.
+const chain = defineChain({ ...foundry, id: metaEarthTestnetId, name: "Local identity checkout" });
+const account = () => privateKeyToAccount(generatePrivateKey());
+const artifact = new URL(
+  "../../../packages/contracts/out/NoveraSettlement.sol/NoveraSettlement.json",
+  import.meta.url,
+);
+const { abi, bytecode } = JSON.parse(await readFile(artifact, "utf8")) as {
+  abi: Abi;
+  bytecode: { object: Hex };
+};
+await withAnvil(chain.id, async (port) => {
+  const dir = await mkdtemp(join(tmpdir(), "novera-id-"));
+  const path = join(dir, "orders.sqlite");
+  const transport = http("http://127.0.0.1:" + port, { retryCount: 0 });
+  const rpc = createTestClient({
+    mode: "anvil",
+    chain,
+    transport,
+    cacheTime: 0,
+    pollingInterval: 50,
+  })
+    .extend(publicActions)
+    .extend(walletActions);
+  const signer = account(),
+    seller = account(),
+    branch = account(),
+    other = account(),
+    buyer = account(),
+    alternate = account(),
+    ref = account(),
+    duplicate = account();
+  const key = generatePrivateKey();
+  for (const w of [seller, branch, other, buyer, alternate])
+    await rpc.setBalance({ address: w.address, value: 10n ** 20n });
+  const identities = new Map<Address, string>([
+    [seller.address, "private-shop-a"],
+    [branch.address, "private-shop-a"],
+    [other.address, "private-shop-b"],
+    [buyer.address, "private-customer"],
+    [alternate.address, "private-customer"],
+    [ref.address, "private-referrer"],
+    [duplicate.address, "private-referrer"],
+  ]);
+  let outage = false;
+  const resolve: ResolveIdentity = async (address) => {
+    if (outage) throw Error("Identity service timeout");
+    const did = identities.get(address);
+    return did ? { status: "linked", did } : { status: "missing" };
+  };
+  const mined = async (hash: Hex, success = true) => {
+    const receipt = await rpc.waitForTransactionReceipt({ hash, timeout: 10000 });
+    assert.equal(receipt.status, success ? "success" : "reverted");
+    return receipt;
+  };
+  const deployed = await mined(
+    await rpc.deployContract({
+      abi,
+      bytecode: bytecode.object,
+      account: seller,
+      args: [signer.address, eligibilityMode.meId],
+    }),
+  );
+  const address = deployed.contractAddress;
+  assert(address);
+  await assert.rejects(
+    settlementReader(transport, address, signer.address)(),
+    /SETTLEMENT_MISMATCH/,
+  );
+  const setup = {
+    transport,
+    address,
+    webOrigin: "https://shop.example",
+    signer,
+    path,
+    read: settlementReader(transport, address, signer.address, eligibilityMode.meId),
+  };
+  const open = (secret?: Hex) =>
+    createCheckout({ ...setup, identity: identityPolicy(address, secret, resolve) });
+  let api = open(key);
+  try {
+    const campaign = campaignInput.parse({
+      item: "Lunch",
+      pickupNote: "North entrance",
+      price: "20",
+      reward: "2",
+      slots: "5",
+      endsAt: String((await rpc.getBlock()).timestamp + 3600n),
+      pickupSeconds: 90,
+      holdSeconds: 5,
+    });
+    const pay = async (
+      wallet: PrivateKeyAccount,
+      tx: { data: Hex; value: string },
+      success = true,
+    ) =>
+      mined(
+        await rpc.sendTransaction({
+          account: wallet,
+          to: address,
+          data: tx.data,
+          value: BigInt(tx.value),
+          gas: 650000n,
+        }),
+        success,
+      );
+    const act = async (
+      wallet: PrivateKeyAccount,
+      functionName: "confirmPickup" | "refund" | "withdraw" | "finalize",
+      id: Hex,
+    ) =>
+      mined(
+        await rpc.writeContract({
+          account: wallet,
+          address,
+          abi: checkoutAbi,
+          functionName,
+          args: [id],
+        }),
+      );
+    async function fund(owner: PrivateKeyAccount, label: string) {
+      const terms = await api.prepare(owner.address, "fund-" + label, campaign);
+      assert.equal(terms.terms.mode, 1);
+      await pay(owner, terms.transaction);
+      const id = terms.terms.campaignId;
+      const { code } = await api.enroll(ref.address, "link-" + label, id);
+      const preview = await api.resolve(code);
+      assert.equal(preview.mode, "meId");
+      return {
+        id,
+        scope: terms.terms.merchantScope,
+        input: { code, termsHash: terms.permit.termsHash },
+      };
+    }
+    const a = await fund(seller, "first");
+    const b = await fund(branch, "second");
+    const c = await fund(other, "third");
+    assert.equal(a.scope, b.scope);
+    assert.notEqual(a.scope, c.scope);
+    await assert.rejects(api.enroll(branch.address, "same-shop", a.id), /SELF_REFERRAL/);
+    await assert.rejects(api.quote(duplicate.address, "same-ref", a.input), /SELF_REFERRAL/);
+    await assert.rejects(api.quote(branch.address, "same-seller", a.input), /SELF_REFERRAL/);
+    await assert.rejects(api.quote(account().address, "unlinked", a.input), /ME_ID_MISSING/);
+    const [one, two, independent] = await Promise.all([
+      api.quote(buyer.address, "order-a", a.input),
+      api.quote(alternate.address, "order-b", b.input),
+      api.quote(alternate.address, "order-c", c.input),
+    ]);
+    assert.equal(one.permit.buyerTag, two.permit.buyerTag);
+    assert.notEqual(two.permit.buyerTag, independent.permit.buyerTag);
+    await pay(buyer, one.transaction);
+    await pay(alternate, two.transaction, false);
+    await assert.rejects(api.quote(alternate.address, "pending", b.input), /REWARD_PENDING/);
+    await act(buyer, "confirmPickup", one.permit.orderId);
+    outage = true;
+    await assert.rejects(api.quote(alternate.address, "offline", c.input), /ME_ID_UNAVAILABLE/);
+    await assert.rejects(
+      api.prepare(seller.address, "offline-funding", campaign),
+      /ME_ID_UNAVAILABLE/,
+    );
+    await act(seller, "refund", one.permit.orderId);
+    const view = await api.order(buyer.address, one.permit.orderId);
+    assert("credits" in view && view.status === "refunded");
+    await act(buyer, "withdraw", view.credits[0]!.allocationId);
+    const share = await api.publish(buyer.address, "proof-first", one.permit.orderId);
+    assert.equal((await api.proof(share.publicId)).mode, "meId");
+    outage = false;
+    identities.set(ref.address, "private-new-binding");
+    await assert.rejects(api.quote(buyer.address, "changed", a.input), /ENROLLMENT_CHANGED/);
+    const changed = await api.enroll(ref.address, "new-registration", a.id);
+    assert.notEqual(changed.code, a.input.code);
+    await assert.rejects(api.resolve(a.input.code), /LINK_UNKNOWN/);
+    assert.equal((await api.order(buyer.address, one.permit.orderId)).status, "refunded");
+    const fresh = await api.quote(alternate.address, "new-order", {
+      code: changed.code,
+      termsHash: a.input.termsHash,
+    });
+    await pay(alternate, fresh.transaction);
+    await act(alternate, "confirmPickup", fresh.permit.orderId);
+    await rpc.increaseTime({ seconds: 5 });
+    await rpc.mine({ blocks: 1 });
+    await act(buyer, "finalize", fresh.permit.orderId);
+    identities.set(ref.address, "private-referrer");
+    await assert.rejects(
+      api.quote(buyer.address, "already-earned", b.input),
+      /REWARD_ALREADY_EARNED/,
+    );
+    await api.quote(buyer.address, "other-merchant", c.input);
+    api.close();
+    api = open(generatePrivateKey());
+    await assert.rejects(api.quote(buyer.address, "rotated", c.input), /IDENTITY_KEY_MISMATCH/);
+    api.close();
+    api = open();
+    await assert.rejects(api.quote(buyer.address, "lost", c.input), /IDENTITY_KEY_UNAVAILABLE/);
+    assert.equal((await api.order(alternate.address, fresh.permit.orderId)).status, "finalized");
+    api.close();
+    api = open(key);
+    await assert.rejects(api.quote(buyer.address, "restart", b.input), /REWARD_ALREADY_EARNED/);
+    const persisted = await readFile(path);
+    for (const value of [...identities.values(), "private-new-binding", key, key.slice(2)])
+      assert(!persisted.includes(value));
+    console.log(
+      JSON.stringify({
+        network: "local-anvil",
+        identity: "fixture",
+        sharedMerchant: true,
+        duplicateBlocked: true,
+        retryAfterRefund: true,
+        independentMerchant: true,
+        rawIdentityStored: false,
+      }),
+    );
+  } finally {
+    api.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

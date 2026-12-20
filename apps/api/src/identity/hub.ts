@@ -41,23 +41,35 @@ async function connect(): Promise<Hub> {
   return sdk;
 }
 
+export type Resolution =
+  { status: "linked"; did: string } | { status: Exclude<Eligibility, "linked"> };
+export type ResolveIdentity = (signer: Address) => Promise<Resolution>;
+
 export function hubLookup(open: () => Promise<Hub> = connect, timeout = 8000): Lookup {
+  const resolve = hubResolver(open, timeout);
+  return async (signer) => (await resolve(signer)).status;
+}
+
+// Only the checkout policy receives the canonical identifier. The session
+// diagnostic above must never serialize the identity record.
+export function hubResolver(open: () => Promise<Hub> = connect, timeout = 8000): ResolveIdentity {
   return async (signer) => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    async function resolve(): Promise<Eligibility> {
+    async function resolve(): Promise<Resolution> {
       const { wallet, identity } = await open();
       const sub = account.parse(wallet.convert0xToMeAddress(signer));
-      if (!isAddressEqual(wallet.convertMeTo0xAddress(sub) as Address, signer)) return "mismatch";
+      if (!isAddressEqual(wallet.convertMeTo0xAddress(sub) as Address, signer))
+        return { status: "mismatch" };
       controller.signal.throwIfAborted();
       const link = record.parse(await identity.getMeIdBySubAccount(sub, "hub"));
-      if (!link.hasMeId) return "missing";
+      if (!link.hasMeId) return { status: "missing" };
       const { did, address, subAccount } = link.info;
       if (
         subAccount !== sub ||
         wallet.convert0xToMeAddress(wallet.convertMeTo0xAddress(address)) !== address
       )
-        return "mismatch";
+        return { status: "mismatch" };
       controller.signal.throwIfAborted();
       const checks = await Promise.all([
         identity.getMeIdByDid(did, "hub"),
@@ -71,22 +83,22 @@ export function hubLookup(open: () => Promise<Hub> = connect, timeout = 8000): L
           result.info.address !== address ||
           result.info.subAccount !== sub
         )
-          return "mismatch";
+          return { status: "mismatch" };
       }
-      return "linked";
+      return { status: "linked", did };
     }
     try {
       return await Promise.race([
         resolve(),
-        new Promise<Eligibility>((done) => {
+        new Promise<Resolution>((done) => {
           timer = setTimeout(() => {
             controller.abort();
-            done("unavailable");
+            done({ status: "unavailable" });
           }, timeout);
         }),
       ]);
     } catch (error) {
-      return error instanceof z.ZodError ? "malformed" : "unavailable";
+      return { status: error instanceof z.ZodError ? "malformed" : "unavailable" };
     } finally {
       clearTimeout(timer);
     }

@@ -1,3 +1,4 @@
+import type { IdentityPolicy } from "../identity/policy.ts";
 import { statementReader } from "../ledger/account.ts";
 import type { Snapshot as LedgerSnapshot } from "../ledger/sync.ts";
 import { randomBytes } from "node:crypto";
@@ -52,6 +53,7 @@ type Options = {
   read: ReadSnapshot;
   transport?: Transport;
   quantum?: bigint;
+  identity?: IdentityPolicy;
   ledger?: () => Promise<LedgerSnapshot>;
   path: string;
   webOrigin: string;
@@ -63,6 +65,7 @@ export function createCheckout({
   read,
   transport,
   quantum = 1n,
+  identity,
   ledger,
   path,
   webOrigin,
@@ -71,7 +74,19 @@ export function createCheckout({
   const client = transport && createPublicClient({ transport, cacheTime: 0 });
   const statement = ledger && statementReader(ledger, address);
   const domain = permitDomain(chainId, address);
-  const store = openCheckoutStore(path, chainId, address);
+  if (identity && identity.contract !== address) throw new RangeError("Wrong ME ID deployment.");
+  const store = openCheckoutStore(path, chainId, address, !!identity);
+  const profile = identity ? "meId" : "wallet";
+  const mode = eligibilityMode[profile];
+  const merchant = (offer: Offer) =>
+    identity ? store.merchantScope(offer.campaignId) : walletMerchantScope(offer.owner);
+  async function allowIdentity() {
+    if (!identity) return;
+    // Check the deployment before a third-party lookup, then refresh chain time
+    // after it completes so a slow provider cannot extend a permit.
+    await read();
+    store.verifyKey(identity.pin());
+  }
   const transaction = (from: Address, value: bigint, data: Hex) => ({
     chainId,
     from,
@@ -82,6 +97,12 @@ export function createCheckout({
 
   function prepare(owner: Address, key: string, draft: CampaignInput | OfferDraft) {
     return store.once({ wallet: owner, key, operation: "prepare", input: draft }, async () => {
+      if ("status" in draft && draft.mode !== profile)
+        throw new CheckoutError(409, "MODE_MISMATCH");
+      await allowIdentity();
+      const merchantScope = identity
+        ? await identity.merchantScope(owner)
+        : walletMerchantScope(owner);
       const { timestamp, blockNumber } = await read();
       const input = "status" in draft ? freezeDraft(draft, timestamp) : draft;
       const { item, price, reward, fundingAmount, endsAt, pickupSeconds, holdSeconds } = input;
@@ -89,8 +110,6 @@ export function createCheckout({
         throw new CheckoutError(409, "UNSUPPORTED_PRECISION");
       if (endsAt <= timestamp) throw new CheckoutError(409, "CAMPAIGN_ENDED");
       const campaignId = id();
-      const merchantScope = walletMerchantScope(owner);
-      const mode = eligibilityMode.wallet;
       const terms: CampaignTerms = {
         campaignId,
         owner,
@@ -130,6 +149,7 @@ export function createCheckout({
             ...(input.pickupNote ? { pickupNote: input.pickupNote } : {}),
           },
           permit.nonce,
+          identity ? merchantScope : undefined,
         );
         store.saveIntent(
           {
@@ -148,8 +168,13 @@ export function createCheckout({
     });
   }
 
-  async function inspect(offer: Offer, buyer?: Address) {
-    const { timestamp, blockNumber, campaign } = await read(offer, buyer);
+  async function inspect(offer: Offer, buyer?: Address, buyerTag?: Hex) {
+    const scope = merchant(offer);
+    const { timestamp, blockNumber, campaign } = await read(
+      offer,
+      buyer,
+      identity && buyerTag ? { scope, buyerTag } : undefined,
+    );
     if (!campaign) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     const { owner, endsAt, price, reward, pickupSeconds, holdSeconds, merchantScope } = campaign;
     const expected = hashCampaignTerms({
@@ -157,7 +182,7 @@ export function createCheckout({
       itemCommitment: itemCommitment(offer.item, offer.pickupNote),
       owner,
       merchantScope,
-      mode: eligibilityMode.wallet,
+      mode,
       price,
       reward,
       endsAt,
@@ -167,7 +192,7 @@ export function createCheckout({
     });
     if (
       owner !== offer.owner ||
-      merchantScope !== walletMerchantScope(owner) ||
+      merchantScope !== scope ||
       campaign.termsHash !== offer.termsHash ||
       expected !== offer.termsHash
     ) {
@@ -188,14 +213,19 @@ export function createCheckout({
       async () => {
         const offer = store.campaign(campaignId);
         if (offer.owner === referrer) throw new CheckoutError(403, "SELF_REFERRAL");
+        await allowIdentity();
+        const binding = await identity?.enroll(offer.owner, referrer, merchant(offer));
         const { unavailable } = await inspect(offer);
         if (unavailable) throw new CheckoutError(409, unavailable);
         return () => {
-          const link = store.enroll({
-            campaignId,
-            referrer,
-            code: randomBytes(24).toString("base64url"),
-          });
+          const link = store.enroll(
+            {
+              campaignId,
+              referrer,
+              code: randomBytes(24).toString("base64url"),
+            },
+            binding,
+          );
           return { ...link, url: webOrigin + "/r/" + link.code };
         };
       },
@@ -209,7 +239,7 @@ export function createCheckout({
     return {
       chainId,
       contract: address,
-      mode: "wallet",
+      mode: profile,
       campaignId,
       item: offer.item,
       pickupNote: offer.pickupNote ?? null,
@@ -237,7 +267,22 @@ export function createCheckout({
       if (buyer === offer.owner || buyer === referrer || offer.owner === referrer) {
         throw new CheckoutError(403, "SELF_REFERRAL");
       }
-      const { timestamp, blockNumber, campaign, unavailable } = await inspect(offer, buyer);
+      await allowIdentity();
+      const scope = merchant(offer);
+      const buyerTag = identity
+        ? await identity.quote(
+            offer.owner,
+            referrer,
+            buyer,
+            scope,
+            store.identityLink(code).binding,
+          )
+        : walletBuyerTag(scope, buyer);
+      const { timestamp, blockNumber, campaign, unavailable } = await inspect(
+        offer,
+        buyer,
+        buyerTag,
+      );
       if (unavailable === "CAMPAIGN_ENDED") throw new CheckoutError(409, unavailable);
       const { merchantScope, price, reward, endsAt, rewardStatus } = campaign;
       if (rewardStatus === 1) throw new CheckoutError(409, "REWARD_PENDING");
@@ -253,7 +298,7 @@ export function createCheckout({
         termsHash,
         merchantScope,
         buyer,
-        buyerTag: walletBuyerTag(merchantScope, buyer),
+        buyerTag,
         referrer,
         linkCommitment: commitment(code),
         price,
@@ -388,7 +433,7 @@ export function createCheckout({
       ),
     );
     store.published(publicId);
-    return publicReceiptV1(view, times);
+    return publicReceiptV1(view, times, profile);
   }
 
   async function funding(wallet: Address, campaignId: Hex) {
@@ -420,6 +465,7 @@ export function createCheckout({
   }
 
   return {
+    profile,
     prepare,
     enroll,
     resolve,
@@ -434,5 +480,5 @@ export function createCheckout({
     proof,
     statement,
     close: store.close,
-  };
+  } as const;
 }

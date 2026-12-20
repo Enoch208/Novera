@@ -1,6 +1,7 @@
+import { identityPolicy } from "../identity/policy.ts";
 import { hubLedger } from "../ledger/hub.ts";
 import { fileURLToPath } from "node:url";
-import { evmUnitsPerUmec, metaEarthTestnetConfig } from "@novera/protocol";
+import { eligibilityMode, evmUnitsPerUmec, metaEarthTestnetConfig } from "@novera/protocol";
 import { getAddress, http, isAddress, isHex, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { settlementReader } from "./chain.ts";
@@ -18,6 +19,12 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
   ) {
     throw new RangeError("Configure both the settlement address and permit signer.");
   }
+  const profile = env.NOVERA_ELIGIBILITY_MODE ?? "wallet";
+  if (profile !== "wallet" && profile !== "meId")
+    throw new RangeError("Unsupported settlement mode.");
+  const tagKey = env.NOVERA_ME_ID_KEY_V1;
+  if (tagKey !== undefined && (!isHex(tagKey) || tagKey.toLowerCase() === key.toLowerCase()))
+    throw new RangeError("Use a separate ME ID key.");
   const address = getAddress(contract);
   const { evmRpcUrl } = metaEarthTestnetConfig(env.ME_EVM_RPC_URL);
   const transport = http(evmRpcUrl, {
@@ -37,8 +44,10 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
     webOrigin,
     transport,
     quantum: evmUnitsPerUmec,
-    ledger: hubLedger,
+    ...(profile === "wallet"
+      ? { ledger: hubLedger }
+      : { identity: identityPolicy(address, tagKey) }),
     path: fileURLToPath(new URL("../../checkout.sqlite", import.meta.url)),
-    read: settlementReader(transport, address, signer.address),
+    read: settlementReader(transport, address, signer.address, eligibilityMode[profile]),
   });
 }

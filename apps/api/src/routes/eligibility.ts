@@ -8,6 +8,7 @@ export function eligibilityRoutes(
   origin: string,
   auth: ReturnType<typeof createWalletAuth>,
   lookup: Lookup = hubLookup(),
+  mode: "wallet" | "meId" = "wallet",
 ) {
   const app = new Hono<Env>();
   app.get("/api/me/eligibility", limitAttempts(12), async (c) => {
@@ -25,7 +26,7 @@ export function eligibilityRoutes(
     return c.json(
       {
         status,
-        mode: "wallet",
+        mode,
         network: "testnet",
         layer: "hub",
         checkedAt: new Date().toISOString(),

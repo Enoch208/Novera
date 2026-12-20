@@ -25,9 +25,9 @@ type Wire<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: 
 const stringify = (value: unknown) =>
   JSON.stringify(value, (_, field) => (typeof field === "bigint" ? String(field) : field));
 
-export function openCheckoutStore(path: string, chainId: number, contract: Address) {
+export function openCheckoutStore(path: string, chainId: number, contract: Address, meId = false) {
   const db = new DatabaseSync(path);
-  const scope = chainId + ":" + contract.toLowerCase();
+  const scope = chainId + ":" + contract.toLowerCase() + (meId ? ":meId" : "");
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 3000;
@@ -48,6 +48,22 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       scope TEXT, id TEXT, code TEXT NOT NULL, buyer TEXT NOT NULL, nonce TEXT NOT NULL,
       PRIMARY KEY(scope, id), UNIQUE(scope, nonce),
       FOREIGN KEY(scope, code) REFERENCES referrals(scope, code)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS tag_keys (
+      scope TEXT PRIMARY KEY, pin TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS identity_offers (
+      scope TEXT,campaign TEXT,merchantScope TEXT NOT NULL,
+      PRIMARY KEY(scope,campaign),FOREIGN KEY(scope,campaign) REFERENCES campaigns(scope,id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS identity_links (
+      scope TEXT,referral TEXT,publicCode TEXT NOT NULL,binding TEXT NOT NULL,
+      PRIMARY KEY(scope,referral),UNIQUE(scope,publicCode),
+      FOREIGN KEY(scope,referral) REFERENCES referrals(scope,code)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS identity_quotes (
+      scope TEXT,id TEXT,publicCode TEXT NOT NULL,PRIMARY KEY(scope,id),
+      FOREIGN KEY(scope,id) REFERENCES quotes(scope,id)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS intents (
       scope TEXT, id TEXT, wallet TEXT NOT NULL, operation TEXT NOT NULL,
@@ -125,20 +141,41 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
     return { ...(row as Offer), ...(pickup ? { pickupNote: String(pickup.note) } : {}) };
   }
 
+  function identityLink(code: string) {
+    const row = db
+      .prepare("SELECT referral,binding FROM identity_links WHERE scope=? AND publicCode=?")
+      .get(scope, code);
+    if (!row) throw new CheckoutError(404, "LINK_UNKNOWN");
+    return row as { referral: string; binding: Hex };
+  }
+
   function referral(code: string) {
     const row = db
       .prepare(
         "SELECT campaign AS campaignId, code, referrer FROM referrals WHERE scope=? AND code=?",
       )
-      .get(scope, code);
+      .get(scope, meId ? identityLink(code).referral : code);
     if (!row) throw new CheckoutError(404, "LINK_UNKNOWN");
-    return row as Referral;
+    return { ...(row as Referral), code };
   }
 
   return {
     once,
     campaign,
     referral,
+    identityLink,
+    verifyKey(pin: Hex) {
+      db.prepare("INSERT OR IGNORE INTO tag_keys VALUES(?,?)").run(scope, pin);
+      const row = db.prepare("SELECT pin FROM tag_keys WHERE scope=?").get(scope);
+      if (row?.pin !== pin) throw new CheckoutError(503, "IDENTITY_KEY_MISMATCH");
+    },
+    merchantScope(id: Hex) {
+      const row = db
+        .prepare("SELECT merchantScope FROM identity_offers WHERE scope=? AND campaign=?")
+        .get(scope, id);
+      if (!row) throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
+      return row.merchantScope as Hex;
+    },
     ready(id: Hex, payment: Hex) {
       const row = db
         .prepare("SELECT readyAt FROM pickup_ready WHERE scope=? AND purchase=? AND payment=?")
@@ -220,8 +257,9 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
     purchase(id: Hex, wallet: Address) {
       const row = db
         .prepare(
-          `SELECT p.*,q.code,r.referrer,f.wallet AS seller,f.fromBlock AS fundingBlock
+          `SELECT p.*,coalesce(i.publicCode,q.code) AS code,r.referrer,f.wallet AS seller,f.fromBlock AS fundingBlock
         FROM quotes q JOIN referrals r ON r.scope=q.scope AND r.code=q.code
+        LEFT JOIN identity_quotes i ON q.scope=i.scope AND q.id=i.id
         JOIN intents p ON p.scope=q.scope AND p.id=q.id AND p.operation='pay'
         JOIN intents f ON f.scope=q.scope AND f.id=r.campaign AND f.operation='fund'
         WHERE q.scope=? AND q.id=? AND ? IN (q.buyer,r.referrer,f.wallet)`,
@@ -236,7 +274,11 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         fromBlock: string;
       };
     },
-    saveCampaign({ campaignId, item, pickupNote, termsHash, owner }: Offer, nonce: Hex) {
+    saveCampaign(
+      { campaignId, item, pickupNote, termsHash, owner }: Offer,
+      nonce: Hex,
+      merchantScope?: Hex,
+    ) {
       db.prepare("INSERT INTO campaigns VALUES (?, ?, ?, ?, ?, ?)").run(
         scope,
         campaignId,
@@ -245,20 +287,47 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         owner,
         nonce,
       );
+      if (merchantScope)
+        db.prepare("INSERT INTO identity_offers VALUES(?,?,?)").run(
+          scope,
+          campaignId,
+          merchantScope,
+        );
       if (pickupNote)
         db.prepare("INSERT INTO pickup_notes VALUES (?, ?, ?)").run(scope, campaignId, pickupNote);
     },
-    enroll({ campaignId, code, referrer }: Referral): Referral {
+    enroll({ campaignId, code, referrer }: Referral, binding?: Hex): Referral {
       db.prepare(
         "INSERT INTO referrals VALUES (?, ?, ?, ?) ON CONFLICT(scope, campaign, referrer) DO NOTHING",
       ).run(scope, code, campaignId, referrer);
       const row = db
         .prepare("SELECT code FROM referrals WHERE scope=? AND campaign=? AND referrer=?")
         .get(scope, campaignId, referrer);
+      if (meId) {
+        if (!binding) throw new CheckoutError(503, "ME_ID_UNAVAILABLE");
+        // Keep the original quote commitment intact for receipt recovery. A
+        // newly verified binding receives a different public link.
+        const current = db
+          .prepare(
+            `INSERT INTO identity_links VALUES(?,?,?,?)
+          ON CONFLICT(scope,referral) DO UPDATE SET
+          publicCode=CASE WHEN binding=excluded.binding THEN publicCode ELSE excluded.publicCode END,
+          binding=excluded.binding RETURNING publicCode`,
+          )
+          .get(scope, String(row!.code), code, binding);
+        return { campaignId, referrer, code: String(current!.publicCode) };
+      }
       return { campaignId, referrer, code: String(row!.code) };
     },
     saveQuote(id: Hex, code: string, buyer: Address, nonce: Hex) {
-      db.prepare("INSERT INTO quotes VALUES (?, ?, ?, ?, ?)").run(scope, id, code, buyer, nonce);
+      db.prepare("INSERT INTO quotes VALUES (?, ?, ?, ?, ?)").run(
+        scope,
+        id,
+        meId ? identityLink(code).referral : code,
+        buyer,
+        nonce,
+      );
+      if (meId) db.prepare("INSERT INTO identity_quotes VALUES(?,?,?)").run(scope, id, code);
     },
     close: () => db.close(),
   };

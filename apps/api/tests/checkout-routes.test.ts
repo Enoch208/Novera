@@ -1,5 +1,6 @@
+import { identityPolicy, type IdentityPolicy } from "../src/identity/policy.ts";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createApi } from "../src/app.ts";
 import { configuredCheckout } from "../src/checkout/config.ts";
 import { createCheckout } from "../src/checkout/service.ts";
@@ -23,10 +24,11 @@ afterEach(() => {
   for (const checkout of opened.splice(0)) checkout.close();
 });
 
-async function client(offline = false) {
+async function client(offline = false, identity?: IdentityPolicy) {
   const checkout = createCheckout({
     path: ":memory:",
     webOrigin: origin,
+    ...(identity ? { identity } : {}),
     address,
     signer,
     read: async () => {
@@ -182,4 +184,58 @@ it("rejects unauthenticated settlement reads and client-supplied transaction fie
     expect((await post("/api/transactions", { ...input, ...invalid }, headers)).status).toBe(400);
   }
   expect((await post("/api/transactions", input, headers)).status).toBe(404);
+});
+
+it("requires separate checkout consent before any identity lookup, even on replay", async () => {
+  const resolve = vi.fn(async () => ({ status: "linked", did: "private-test-account" }) as const);
+  const { post, headers } = await client(
+    false,
+    identityPolicy(address, generatePrivateKey(), resolve),
+  );
+  for (const route of [
+    path,
+    "/api/campaigns/0x" + "a".repeat(64) + "/links",
+    "/api/orders/quote",
+  ]) {
+    const result = await post(route, {}, { ...headers, "X-ME-ID-Consent": "lookup" });
+    expect(result.status).toBe(403);
+    expect(await result.json()).toEqual({ error: "CONSENT_REQUIRED" });
+  }
+  expect(resolve).not.toHaveBeenCalled();
+  const consent = { ...headers, "X-ME-ID-Consent": "checkout" };
+  const response = await post(path, draft, consent);
+  expect(response.status).toBe(200);
+  const data = await response.json();
+  expect(data).toMatchObject({ terms: { mode: 1 }, permit: { mode: 1 } });
+  expect(JSON.stringify(data)).not.toContain("private-test-account");
+  expect(await (await post(path, draft, consent)).json()).toEqual(data);
+  expect((await post(path, draft, headers)).status).toBe(403);
+  expect(resolve).toHaveBeenCalledExactlyOnceWith(owner.address);
+});
+it("avoids an identity lookup when the settlement network cannot be confirmed", async () => {
+  const resolve = vi.fn(async () => ({ status: "missing" }) as const);
+  const { post, headers } = await client(
+    true,
+    identityPolicy(address, generatePrivateKey(), resolve),
+  );
+  expect((await post(path, draft, { ...headers, "X-ME-ID-Consent": "checkout" })).status).toBe(503);
+  expect(resolve).not.toHaveBeenCalled();
+});
+it("rejects unknown policy modes and reuse of the permit key", () => {
+  const key = generatePrivateKey();
+  const settings = {
+    NOVERA_SETTLEMENT_ADDRESS: address,
+    NOVERA_PERMIT_SIGNER_KEY: key,
+    ME_EVM_RPC_URL: "https://rpc.example",
+  };
+  expect(() =>
+    configuredCheckout(origin, { ...settings, NOVERA_ELIGIBILITY_MODE: "other" }),
+  ).toThrow(RangeError);
+  expect(() =>
+    configuredCheckout(origin, {
+      ...settings,
+      NOVERA_ELIGIBILITY_MODE: "meId",
+      NOVERA_ME_ID_KEY_V1: key,
+    }),
+  ).toThrow(RangeError);
 });

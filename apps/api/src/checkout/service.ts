@@ -534,6 +534,66 @@ export function createCheckout({
     };
   }
 
+  async function dashboard(wallet: Address, role: "seller" | "buyer" | "referrer") {
+    if (!statement) throw new CheckoutError(503, "LEDGER_UNAVAILABLE");
+    const data = await statement(wallet);
+    const names = new Map<Hex, string | null>();
+    function name(id: Hex) {
+      if (!names.has(id)) {
+        try {
+          names.set(id, store.campaign(id).item);
+        } catch (error) {
+          if (!(error instanceof CheckoutError) || error.status !== 404) throw error;
+          names.set(id, null);
+        }
+      }
+      return names.get(id) ?? null;
+    }
+    const campaigns =
+      role === "seller"
+        ? data.campaigns.map((c) => ({
+            campaignId: c.campaignId,
+            item: name(c.campaignId),
+            closed: c.closed,
+            available: c.available,
+            reserved: c.reserved,
+            earned: c.earned,
+            reclaimed: c.reclaimed,
+            deposit: c.deposit,
+            kept: c.metrics.finalized,
+            refunded: c.metrics.refunded,
+          }))
+        : [];
+    const orders = data.orders
+      .filter((o) => o.role === role)
+      .map((o) => ({
+        orderId: o.orderId,
+        campaignId: o.campaignId,
+        item: name(o.campaignId),
+        status: o.status,
+        price: o.price,
+        reward: o.reward,
+        rewardStatus: o.rewardStatus,
+        pickupBy: o.pickupBy,
+        unlockAt: o.unlockAt,
+        readyAt: store.ready(o.orderId, o.payment.transaction),
+        block: o.payment.block,
+        logIndex: o.payment.logIndex,
+      }));
+    return {
+      chainId,
+      contract: address,
+      mode: profile,
+      role,
+      wallet,
+      block: data.block,
+      timestamp: data.timestamp,
+      stale: data.stale,
+      campaigns,
+      orders,
+    };
+  }
+
   async function order(wallet: Address, orderId: Hex) {
     const expected = store.purchase(orderId, wallet);
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
@@ -552,8 +612,20 @@ export function createCheckout({
             0n,
           )
         : null;
+    const buyer = wallet === expected.wallet;
+    const details = "payment" in view ? store.campaign(view.campaignId) : null;
     return {
       ...view,
+      item: details?.item ?? null,
+      pickupNote: buyer || wallet === expected.seller ? (details?.pickupNote ?? null) : null,
+      ...(buyer
+        ? {
+            publicId:
+              "payment" in view && view.resolution
+                ? store.receiptLink(orderId, view.payment.transaction, view.resolution.transaction)
+                : null,
+          }
+        : {}),
       readyAt,
       requiredConfirmations: confirmations,
       confirmedThrough: confirmedThrough >= 0n ? String(confirmedThrough) : null,
@@ -699,6 +771,7 @@ export function createCheckout({
       };
     },
     tracked,
+    dashboard,
     order,
     funding,
     markReady,

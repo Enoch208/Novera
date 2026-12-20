@@ -143,6 +143,10 @@ export function createCheckoutRoutes(
       return c.json(c.var.checkout[path](c.var.wallet, before));
     });
   }
+  app.get("/api/me/dashboard/:role", ...reads, async (c) => {
+    const role = z.enum(["seller", "buyer", "referrer"]).parse(c.req.param("role"));
+    return c.json(await c.var.checkout.dashboard(c.var.wallet, role));
+  });
   app.get("/api/me/settlement", ...reads, async (c) => {
     if (!c.var.checkout.statement) return c.json({ error: "LEDGER_UNAVAILABLE" }, 503);
     return c.json(await c.var.checkout.statement(c.var.wallet));

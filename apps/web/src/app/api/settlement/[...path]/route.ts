@@ -3,9 +3,9 @@ import { getDeployment } from "@/lib/settlement/offers-server";
 import type { NextRequest } from "next/server";
 
 const post =
-  /^(?:auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|orders\/quote|transactions)$/;
+  /^(?:auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|orders\/(?:quote|0x[\da-fA-F]{64}\/(?:ready|proof(?:\/revoke)?))|transactions)$/;
 const get =
-  /^(?:me\/(?:attempts|settlement)|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
+  /^(?:me\/(?:attempts|settlement|links|dashboard\/(?:seller|buyer|referrer))|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|refund|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
 const cookie = "__Host-novera_session";
 const safeHeaders = {
   "Cache-Control": "private, no-store",
@@ -21,9 +21,10 @@ function fail(status: number, error: string) {
 async function relay(request: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const path = (await ctx.params).path.join("/");
   const isPost = request.method === "POST";
+  const search=request.nextUrl.search;
   if (
     (request.method !== "GET" && !isPost) ||
-    request.nextUrl.search ||
+    (search && !(path==="me/links" && /^\?before=0x[\da-fA-F]{64}$/.test(search))) ||
     !(isPost ? post : get).test(path)
   )
     return fail(404, "UNKNOWN_PATH");
@@ -60,7 +61,7 @@ async function relay(request: NextRequest, ctx: { params: Promise<{ path: string
       if (new TextEncoder().encode(body).length > 4096) return fail(413, "INVALID_REQUEST");
       headers.set("content-type", "application/json");
     }
-    const response = await fetch(apiUrl("/api/" + path), {
+    const response = await fetch(apiUrl("/api/" + path+search), {
       method: request.method,
       headers,
       ...(body ? { body } : {}),

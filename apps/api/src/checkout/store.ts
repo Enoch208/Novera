@@ -258,6 +258,14 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       db.prepare("DELETE FROM public_receipts WHERE scope=? AND purchase=?").run(scope, id);
       return { published: false };
     },
+    receiptLink(purchase: Hex, payment: Hex, resolution: Hex) {
+      const row = db
+        .prepare(
+          "SELECT publicId FROM public_receipts WHERE scope=? AND purchase=? AND payment=? AND resolution=?",
+        )
+        .get(scope, purchase, payment, resolution);
+      return row ? String(row.publicId) : null;
+    },
     published(publicId: string) {
       const row = db
         .prepare(

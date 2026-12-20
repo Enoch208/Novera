@@ -21,10 +21,10 @@ function fail(status: number, error: string) {
 async function relay(request: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const path = (await ctx.params).path.join("/");
   const isPost = request.method === "POST";
-  const search=request.nextUrl.search;
+  const search = request.nextUrl.search;
   if (
     (request.method !== "GET" && !isPost) ||
-    (search && !(path==="me/links" && /^\?before=0x[\da-fA-F]{64}$/.test(search))) ||
+    (search && !(path === "me/links" && /^\?before=0x[\da-fA-F]{64}$/.test(search))) ||
     !(isPost ? post : get).test(path)
   )
     return fail(404, "UNKNOWN_PATH");
@@ -61,7 +61,7 @@ async function relay(request: NextRequest, ctx: { params: Promise<{ path: string
       if (new TextEncoder().encode(body).length > 4096) return fail(413, "INVALID_REQUEST");
       headers.set("content-type", "application/json");
     }
-    const response = await fetch(apiUrl("/api/" + path+search), {
+    const response = await fetch(apiUrl("/api/" + path + search), {
       method: request.method,
       headers,
       ...(body ? { body } : {}),

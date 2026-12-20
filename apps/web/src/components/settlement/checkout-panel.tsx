@@ -1,5 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef } from "react";
+import { PageLink } from "@/components/product/page";
+import { routeTo, routes } from "@/lib/routes";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CopyField } from "@/components/ui/copy-field";
@@ -46,6 +48,13 @@ export function CheckoutPanel({
         <Outcome result={result} origin={app.origin} />
         {result.type === "funded" && <MerchantBudget flow={flow} budget={result.budget} />}
         {result.type === "paid" && <BuyerControls order={result.order} flow={flow} />}
+        {!flow.busy && !flow.action && result.type !== "funded" && (
+          <PageLink
+            href={result.type === "paid" ? routeTo.order(result.order.orderId) : routes.rewards}
+          >
+            {result.type === "paid" ? "View order" : "My rewards"}
+          </PageLink>
+        )}
       </section>
     );
   if (!available && !saved) return null;

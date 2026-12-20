@@ -56,7 +56,7 @@ export function OfferView({
               Shop <span className="font-mono">{short(offer.seller)}</span>
             </p>
           </div>
-          {!completed && (
+          {!flow.result && (
             <strong className="ml-auto max-w-[42%] shrink-0 text-right font-mono font-medium tabular-nums [overflow-wrap:anywhere]">
               {money(offer.price)}
             </strong>
@@ -68,7 +68,7 @@ export function OfferView({
             {offer.pickupNote}
           </p>
         )}
-        {!completed &&
+        {!flow.result &&
           !flow.saved &&
           (offer.available ? (
             <div className="space-y-3">

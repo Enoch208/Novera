@@ -1,0 +1,87 @@
+import { referralCode } from "@novera/protocol";
+import { z } from "zod";
+import type { Hex } from "viem";
+import { amount, deployment, hash, walletAddress, type Deployment } from "./offer";
+import { requireMatch } from "./payment";
+import { assertWallet, browserWallet, request, type Session } from "./wallet";
+
+const role = z.enum(["seller", "buyer", "referrer"]);
+export type Role = z.infer<typeof role>;
+const campaign = z
+  .object({
+    campaignId: hash,
+    item: z.string().nullable(),
+    closed: z.boolean(),
+    available: amount,
+    reserved: amount,
+    earned: amount,
+    reclaimed: amount,
+    deposit: amount,
+    kept: z.int().nonnegative(),
+    refunded: z.int().nonnegative(),
+  })
+  .refine(
+    (c) =>
+      BigInt(c.deposit) ===
+      BigInt(c.available) + BigInt(c.reserved) + BigInt(c.earned) + BigInt(c.reclaimed),
+  );
+const order = z.object({
+  orderId: hash,
+  campaignId: hash,
+  item: z.string().nullable(),
+  block: amount,
+  logIndex: z.int().nonnegative(),
+  status: z.enum(["paid", "holding", "finalized", "expired", "refunded", "cancelled"]),
+  price: amount,
+  reward: amount,
+  pickupBy: amount,
+  unlockAt: amount.nullable(),
+  readyAt: amount.nullable(),
+  rewardStatus: z.enum(["pending", "claimable", "withdrawn", "released"]),
+});
+export const overview = deployment.extend({
+  role,
+  wallet: walletAddress,
+  stale: z.literal(false),
+  block: amount,
+  timestamp: amount,
+  campaigns: z.array(campaign),
+  orders: z.array(order),
+});
+export type Overview = z.infer<typeof overview>;
+export type Row = z.infer<typeof order>;
+export const outstanding = (row: Row) => row.status === "paid" || row.status === "holding";
+export function priority(row: Row, viewer: Role) {
+  if (viewer === "referrer" && row.rewardStatus === "claimable") return 0;
+  if (outstanding(row)) return 1;
+  return 2;
+}
+export async function loadDashboard(app: Deployment, session: Session, viewer: Role) {
+  const data = overview.parse(await request("me/dashboard/" + viewer, { csrf: session.csrfToken }));
+  requireMatch(
+    data.contract === app.contract &&
+      data.mode === app.mode &&
+      data.wallet === session.address &&
+      data.role === viewer &&
+      (viewer === "seller" || !data.campaigns.length),
+  );
+  await assertWallet(browserWallet(), session.address);
+  data.orders.sort(
+    (a, b) =>
+      priority(a, viewer) - priority(b, viewer) ||
+      (a.block === b.block ? b.logIndex - a.logIndex : BigInt(a.block) > BigInt(b.block) ? -1 : 1),
+  );
+  return data;
+}
+const links = deployment.extend({
+  items: z.array(z.object({ code: referralCode, item: z.string(), campaignId: hash })),
+  next: hash.nullable(),
+});
+export async function loadLinks(app: Deployment, session: Session, before?: Hex) {
+  const page = links.parse(
+    await request("me/links" + (before ? "?before=" + before : ""), { csrf: session.csrfToken }),
+  );
+  requireMatch(page.contract === app.contract && page.mode === app.mode);
+  await assertWallet(browserWallet(), session.address);
+  return page;
+}

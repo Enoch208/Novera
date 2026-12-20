@@ -5,7 +5,7 @@ import { CopyField } from "@/components/ui/copy-field";
 import { money, when } from "@/lib/settlement/offer";
 import type { Success } from "@/lib/settlement/status";
 
-function ShareLink({ url, merchant = false }: { url: string; merchant?: boolean }) {
+export function ShareLink({ url, merchant = false }: { url: string; merchant?: boolean }) {
   const text = merchant
     ? "Create your own recommendation link for this offer."
     : "See the price and pickup details for this offer.";
@@ -23,15 +23,29 @@ function ShareLink({ url, merchant = false }: { url: string; merchant?: boolean 
         copiedMessage="Link copied"
         mono={false}
       />
-      <Button asChild>
-        <a
-          href={"https://wa.me/?text=" + encodeURIComponent(text + " " + url)}
-          rel="noreferrer"
-          target="_blank"
-        >
-          Share on WhatsApp
-        </a>
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild>
+          <a
+            href={"https://wa.me/?text=" + encodeURIComponent(text + " " + url)}
+            rel="noreferrer"
+            target="_blank"
+          >
+            Share on WhatsApp
+          </a>
+        </Button>
+        {!merchant && (
+          <>
+            <Button variant="secondary" asChild>
+              <a href={url}>Preview</a>
+            </Button>
+            <Button variant="ghost" asChild size="sm">
+              <a href={url + "/qr.png"} download="novera-referral.png">
+                Download QR
+              </a>
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

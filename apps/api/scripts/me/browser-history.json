@@ -1,0 +1,69 @@
+{
+  "network": "ME Hub testnet",
+  "chainId": 400,
+  "mode": "wallet",
+  "participation": "internal automated Chrome run",
+  "transactions": [
+    {
+      "step": "fundA",
+      "hash": "0x6f78e2c6072167bc4edfa7aab8f429416e5ecdef6407355b468e658635ea89fa",
+      "block": "5952274"
+    },
+    {
+      "step": "fundB",
+      "hash": "0xa893b3e6c39da96fb00b6c0f8333e561bda30a79efa717f82f8a50d870be93ff",
+      "block": "5952317"
+    },
+    {
+      "step": "payA",
+      "hash": "0x15b8903bdf46c47ec4fd55e744206b215d5ff7f9ae6f1ffd47d25978d0083657",
+      "block": "5952331"
+    },
+    {
+      "step": "pickupA",
+      "hash": "0x68a36536375ab6c93027d53a281b43f168235d3f791bf350d6e1ddaea37b7ce8",
+      "block": "5952352"
+    },
+    {
+      "step": "refundA",
+      "hash": "0x8998c2cb4a6b48bc19dc0bc3d2d511c524776a227034d72b69f957a2051ffee1",
+      "block": "5952360"
+    },
+    {
+      "step": "withdrawRefund",
+      "hash": "0x54a9d6e2ae50017e693b75aedcb9f741e2f50cfde05fb702f189ec6a400a414a",
+      "block": "5952368"
+    },
+    {
+      "step": "payB",
+      "hash": "0x9e1578987f550317630821caba1cd77879a76746688cfce66c4f23d0261396a1",
+      "block": "5952378"
+    },
+    {
+      "step": "pickupB",
+      "hash": "0x74b978e0549224b872e8c909efba87670f46486caee9923c8af3003aefd08747",
+      "block": "5952389"
+    },
+    {
+      "step": "settleB",
+      "hash": "0xa759ed347696694614d2f169679c80281b354cfe8a669c005af2f42930a5c320",
+      "block": "5952399"
+    },
+    {
+      "step": "withdrawProceeds",
+      "hash": "0x8c837455095045947aefb3afb0d4bc10a9dfbb6458a2227d0ce6de21e5db0a70",
+      "block": "5952420"
+    },
+    {
+      "step": "withdrawReward",
+      "hash": "0xe6697669be60345b4a9c3516ca8fe61643d28d1e1fb1070fd86ac37027bfaa11",
+      "block": "5952439"
+    }
+  ],
+  "observations": {
+    "recovered": true,
+    "pendingSameOfferUtc": "2026-12-20T17:22:08.611Z",
+    "pendingOtherOfferUtc": "2026-12-20T17:22:18.291Z",
+    "alreadyEarnedUtc": "2026-12-20T17:28:19.351Z"
+  }
+}

@@ -9,6 +9,8 @@
   "scripts": {
     "dev:api": "pnpm --filter @novera/api dev",
     "check:me-abi": "pnpm contracts:build && node packages/protocol/scripts/check-abi.ts",
+    "build:judge": "node scripts/build-judge.mjs",
+    "check:policies": "pnpm contracts:build && node apps/api/scripts/check-policies.ts",
     "check:identity-checkout": "pnpm contracts:build && node apps/api/scripts/check-identity-checkout.ts",
     "check:browser-checkout": "pnpm contracts:build && node apps/api/scripts/check-browser-checkout.ts",
     "check:browser-replay": "node apps/api/scripts/check-browser-replay.ts",
@@ -27,6 +29,8 @@
     "me:smoke": "node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts smoke",
     "me:export": "pnpm contracts:build && node apps/api/scripts/me/verify.ts --export",
     "me:check-export": "node apps/api/scripts/me/check-export.ts",
+    "verify:public": "node apps/api/scripts/me/verify-public.ts",
+    "verify:browser": "node apps/api/scripts/me/verify-browser.ts",
     "verify:me": "pnpm contracts:build && node apps/api/scripts/me/verify.ts",
     "check:me-funding": "pnpm contracts:build && node apps/api/scripts/check-me-funding.ts",
     "check:checkout": "pnpm contracts:build && node apps/api/scripts/check-checkout.ts",

@@ -1,3 +1,5 @@
+import { stateFile } from "../../src/state.ts";
+import rehearsal from "./browser-history.json" with { type: "json" };
 import { DatabaseSync } from "node:sqlite";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { z } from "zod";
@@ -5,7 +7,10 @@ import { pilotInput, pilotReport } from "../../src/ledger/pilot.ts";
 import { hubLedger } from "../../src/ledger/hub.ts";
 import { recordedProof } from "./proof.ts";
 
-const dir = new URL("../../evidence/", import.meta.url);
+import { publicLedger, publicHistory } from "./public-ledger.ts";
+
+const hosted = process.argv.includes("--public");
+const dir = new URL(hosted ? "../../evidence/public/" : "../../evidence/", import.meta.url);
 const input = new URL("pilot-input.json", dir);
 const proof = recordedProof();
 const save = (name: string, data: unknown, flag = "w") =>
@@ -17,17 +22,29 @@ try {
     await save("pilot-schema.json", z.toJSONSchema(pilotInput));
     await save(
       "pilot-input.json",
-      { campaignIds: proof.campaigns.map((c) => c.campaignId), participants: [] },
+      {
+        campaignIds: (hosted ? (await publicLedger()).campaigns : proof.campaigns).map(
+          (c) => c.campaignId,
+        ),
+        participants: [],
+      },
       "wx",
     );
     process.stdout.write(
-      "Created private pilot input and schema under apps/api/evidence. Add one row per participant.\n",
+      "Created private pilot input and schema in the evidence directory. Add one row per participant.\n",
     );
   } else {
     const data = pilotInput.parse(JSON.parse(await readFile(input, "utf8")));
-    const ledger = await hubLedger();
-    const report = pilotReport(data, ledger, proof.orders, (publicId, order) => {
-      const db = new DatabaseSync(new URL("../../checkout.sqlite", import.meta.url), {
+    const ledger = hosted ? await publicLedger() : await hubLedger();
+    const internalHashes = new Set(
+      [...rehearsal.transactions, ...publicHistory.transactions].map((t) => t.hash),
+    );
+    const internal = ledger.receipts
+      .filter((r) => internalHashes.has(r.payment.transaction))
+      .map((r) => r.orderId);
+    const report = pilotReport(data, ledger, [...proof.orders, ...internal], (publicId, order) => {
+      if (hosted) return false; // Local receipt shares cannot be verified for another service.
+      const db = new DatabaseSync(stateFile("checkout.sqlite"), {
         readOnly: true,
       });
       try {
@@ -50,7 +67,7 @@ try {
     });
     await save("pilot-report.json", report);
     process.stdout.write(
-      "Wrote apps/api/evidence/pilot-report.json. Review the observations before sharing.\n",
+      "Wrote pilot-report.json in the evidence directory. Review the observations before sharing.\n",
     );
   }
 } catch (error) {

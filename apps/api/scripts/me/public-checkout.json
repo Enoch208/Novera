@@ -1,0 +1,32 @@
+{
+  "chainId": 400,
+  "mode": "wallet",
+  "address": "0xb58333d329212fdac995a5c986c4fdd206c19516",
+  "signer": "0x8E32a60907a88d4784011204d6163e98291Aecb4",
+  "block": "5952476",
+  "hash": "0x789a293311eab4afab03da54d81533d3a00910e2d28c89b00115b0a46c87c60b",
+  "codeHash": "0xbb44abbe4d705536f9f2579b7466cfbcb3656232177771e6e6aaf88eaef57ba9",
+  "participation": "internal automated Chrome run on the public site",
+  "transactions": [
+    {
+      "method": "createCampaign",
+      "hash": "0x84ec2babc762172a36807a48ec144f8b979d836ed41df62037b67f471a9d2f8c",
+      "block": "5952526"
+    },
+    {
+      "method": "pay",
+      "hash": "0x95440bf46948214f8ab7cc93668dafc15383e0b7098dc54575c01dfcdb59334f",
+      "block": "5952540"
+    },
+    {
+      "method": "cancel",
+      "hash": "0x6ea09dd207edcfb3788380d36b666c1841878b8e98787ca4456919f0874024d9",
+      "block": "5952549"
+    },
+    {
+      "method": "withdraw",
+      "hash": "0x7e7e4ac73490e2c7e02fdc66d743f01420610aa6c000fbf6f4ace68c5560f403",
+      "block": "5952556"
+    }
+  ]
+}

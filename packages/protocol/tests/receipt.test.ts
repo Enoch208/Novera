@@ -8,7 +8,12 @@ import {
   type Hex,
   type Log,
 } from "viem";
-import { orderReceipt, settlementEvents } from "@novera/protocol";
+import {
+  orderReceipt,
+  settlementEvents,
+  publicReceiptV1,
+  readPublicReceiptV1,
+} from "@novera/protocol";
 
 const id = (n: number) => toHex(n, { size: 32 });
 const contract = toHex(1, { size: 20 });
@@ -126,5 +131,48 @@ describe("order receipts", () => {
     expect(() =>
       read(funded, paid, issued, expired, withdrawal, { ...withdrawal, logIndex: 1 }),
     ).toThrow();
+  });
+});
+
+describe("redacted receipt reader", () => {
+  const proof = read(funded, paid, issued, cancelled, withdrawal);
+  if (!proof) throw Error("Missing fixture");
+  const receipt = publicReceiptV1(
+    proof,
+    new Map([
+      [2n, 200n],
+      [3n, 300n],
+      [4n, 400n],
+    ]),
+  );
+  it("handles historical and confirmed receipts with exact large amounts", () => {
+    expect(readPublicReceiptV1(receipt, contract)).toEqual(receipt);
+    expect(
+      readPublicReceiptV1({ ...receipt, confirmedThrough: "4", requiredConfirmations: 2 }, contract)
+        .price,
+    ).toBe(String(amount));
+    expect(() => readPublicReceiptV1(receipt, buyer)).toThrow("INVALID_PUBLIC_RECEIPT");
+  });
+  it.each([
+    { version: 2 },
+    { chainId: 1 },
+    { referrer },
+    { buyer },
+    { status: "expired" },
+    { pickupBy: "300" },
+    { price: "1" },
+    { reward: "1e3" },
+    { confirmedThrough: "4" },
+    { requiredConfirmations: 2, confirmedThrough: "3" },
+    { timeline: receipt.timeline.slice(0, -1) },
+    { timeline: [...receipt.timeline].reverse() },
+    { timeline: receipt.timeline.map((e) => ({ ...e, logIndex: 1 })) },
+    { timeline: receipt.timeline.map((e) => ({ ...e, did: "private" })) },
+    { credits: receipt.credits.map((c) => ({ ...c, issued: id(77) })) },
+    { credits: receipt.credits.map((c) => ({ ...c, withdrawn: null })) },
+  ])("rejects malformed or private fields in case %#", (patch) => {
+    expect(() => readPublicReceiptV1({ ...receipt, ...patch }, contract)).toThrow(
+      "INVALID_PUBLIC_RECEIPT",
+    );
   });
 });

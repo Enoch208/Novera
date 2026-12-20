@@ -390,6 +390,29 @@ for (const [mode, scenario, width] of [
           assert.match(await recovery.copy("Copy transaction hash"), /^0x[0-9a-fA-F]{64}$/);
           await recovery.page.getByRole("link", { name: "View order", exact: true }).click();
           await recovery.wait("Payment details");
+          const pendingHistory = recovery.page.getByText("Transaction history", { exact: true });
+          if (scenario === "cancel") {
+            await recovery.page.route(
+              "**/orders/*/history",
+              async (route) => {
+                await route.fulfill({ status: 503, json: { error: "CHAIN_UNAVAILABLE" } });
+              },
+              { times: 1 },
+            );
+          }
+          await pendingHistory.click();
+          if (scenario === "cancel") {
+            await recovery.wait("We couldn’t match");
+            assert.match(await recovery.copy("Copy Payment transaction"), /^0x[0-9a-fA-F]{64}$/);
+            await recovery.click("Retry history");
+          }
+          await recovery.wait("Verified through block");
+          const verified = "Verified order history";
+          assert.equal(
+            await recovery.page.getByRole("list", { name: verified }).locator("li").count(),
+            1,
+          );
+          await pendingHistory.click();
           assert.equal(recovery.count(), 0);
           await customer.click("Check status");
           await customer.wait("Payment confirmed");
@@ -536,6 +559,13 @@ for (const [mode, scenario, width] of [
           if (scenario !== "refund")
             await customer.page.getByRole("link", { name: "View order", exact: true }).click();
           await customer.wait("Share receipt");
+          const history = customer.page.getByText("Transaction history", { exact: true });
+          await history.click();
+          await customer.wait("Verified through block");
+          const events = customer.page.getByRole("list", { name: verified }).locator("li");
+          assert.equal(await events.count(), scenario === "refund" ? 4 : 3);
+          assert.match(await customer.copy("Copy Settlement transaction"), /^0x[0-9a-fA-F]{64}$/);
+          await history.click();
           assert.equal(customer.page.url(), operator.page.url());
           assert(
             await customer.page.getByRole("button", { name: "Create receipt link" }).isDisabled(),
@@ -614,6 +644,12 @@ for (const [mode, scenario, width] of [
             operator.approve("withdraw");
             await operator.click("Approve withdrawal");
             await operator.page.getByText("Withdrawn", { exact: true }).nth(1).waitFor();
+            await operator.page.getByText("Transaction history", { exact: true }).click();
+            await operator.wait("Verified through block");
+            const timeline = operator.page.getByRole("list", { name: verified });
+            assert.equal(await timeline.locator("li").count(), 5);
+            await timeline.getByText("Shop proceeds withdrawn").waitFor();
+            await timeline.getByText("Referral reward withdrawn").waitFor();
             assert.equal(operator.count(), 1);
             assert.equal(await rpc.getBalance({ address }), 0n);
             await operator.page.locator("main a[href='/merchant']").first().click();

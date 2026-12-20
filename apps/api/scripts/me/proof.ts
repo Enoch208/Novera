@@ -26,7 +26,9 @@ import type { settle } from "./sale.ts";
 
 type Funding = NonNullable<Awaited<ReturnType<typeof run>>["manifest"]>;
 type Sale = Awaited<ReturnType<typeof settle>>;
-const abiHash = keccak256(stringToHex(JSON.stringify([...checkoutAbi, ...settlementEvents])));
+export const abiHash = keccak256(
+  stringToHex(JSON.stringify([...checkoutAbi, ...settlementEvents])),
+);
 const liabilities = parseAbi([
   "function paymentEscrow() view returns (uint256)",
   "function rewardLiability() view returns (uint256)",

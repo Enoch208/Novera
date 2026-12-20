@@ -1,3 +1,5 @@
+import { statementReader } from "../ledger/account.ts";
+import type { Snapshot as LedgerSnapshot } from "../ledger/sync.ts";
 import { randomBytes } from "node:crypto";
 import {
   checkoutAbi,
@@ -30,7 +32,7 @@ import {
   type Hex,
 } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
-import { verifyCall } from "./receipts.ts";
+import { reconcileTransaction } from "./receipts.ts";
 import { action, orderView } from "./orders.ts";
 import type { ReadSnapshot } from "./chain.ts";
 import { CheckoutError, openCheckoutStore, type Offer } from "./store.ts";
@@ -50,6 +52,7 @@ type Options = {
   read: ReadSnapshot;
   transport?: Transport;
   quantum?: bigint;
+  ledger?: () => Promise<LedgerSnapshot>;
   path: string;
   webOrigin: string;
 };
@@ -60,11 +63,13 @@ export function createCheckout({
   read,
   transport,
   quantum = 1n,
+  ledger,
   path,
   webOrigin,
 }: Options) {
   const chainId = metaEarthTestnetId;
   const client = transport && createPublicClient({ transport, cacheTime: 0 });
+  const statement = ledger && statementReader(ledger, address);
   const domain = permitDomain(chainId, address);
   const store = openCheckoutStore(path, chainId, address);
   const transaction = (from: Address, value: bigint, data: Hex) => ({
@@ -292,12 +297,11 @@ export function createCheckout({
     const intent = store.tracked(trackingId, wallet);
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     const { blockNumber } = await read();
-    const outcome = await verifyCall(client, address, intent.hash, intent, blockNumber);
+    const outcome = await reconcileTransaction(client, address, intent, blockNumber);
     return {
       trackingId,
       operation: intent.operation,
       id: intent.id,
-      hash: intent.hash,
       ...outcome,
     };
   }
@@ -428,6 +432,7 @@ export function createCheckout({
     publish,
     revoke,
     proof,
+    statement,
     close: store.close,
   };
 }

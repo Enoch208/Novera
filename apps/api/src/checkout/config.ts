@@ -1,3 +1,4 @@
+import { hubLedger } from "../ledger/hub.ts";
 import { fileURLToPath } from "node:url";
 import { evmUnitsPerUmec, metaEarthTestnetConfig } from "@novera/protocol";
 import { getAddress, http, isAddress, isHex, zeroAddress } from "viem";
@@ -36,6 +37,7 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
     webOrigin,
     transport,
     quantum: evmUnitsPerUmec,
+    ledger: hubLedger,
     path: fileURLToPath(new URL("../../checkout.sqlite", import.meta.url)),
     read: settlementReader(transport, address, signer.address),
   });

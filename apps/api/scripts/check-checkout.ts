@@ -227,7 +227,21 @@ await withAnvil(chain.id, async (port) => {
     const firstPath = "orders/" + first.permit.orderId;
     const campaignPath = "campaigns/" + first.permit.campaignId;
     assert.equal((await order.get<Order>(firstPath)).status, "awaitingPayment");
+    const missingHash = "0x" + "d".repeat(64);
+    const missing = await order<Tracking>("transactions", "pending-order", {
+      operation: "pay",
+      id: first.permit.orderId,
+      hash: missingHash,
+    });
+    const pendingPath = "transactions/" + missing.trackingId;
+    assert.equal((await order.get<{ status: string }>(pendingPath)).status, "unseen");
     const payment = await submit(buyer, first.transaction);
+    const replacement = await order.get<{ status: string; hash: string; submittedHash: string }>(
+      pendingPath,
+    );
+    assert.equal(replacement.status, "confirmed");
+    assert.equal(replacement.hash, payment.transactionHash);
+    assert.equal(replacement.submittedHash, missingHash);
     await track(order, "pay", first.permit.orderId, payment.transactionHash);
     await other.get(firstPath, 404);
     assert.equal((await merchant.get<Budget>(campaignPath)).reserved, "2");

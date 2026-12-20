@@ -1,0 +1,110 @@
+import type { Address } from "viem";
+import { action } from "../checkout/orders.ts";
+import { CheckoutError } from "../checkout/store.ts";
+import type { Snapshot } from "./sync.ts";
+
+// Only report confirmed orders and payouts for the current wallet. The price
+// and referral budget use distinct ledgers even when both have been withdrawn.
+export function accountStatement(snapshot: Snapshot, wallet: Address) {
+  const { chainId, contract, height, hash, timestamp, confirmations, receipts } = snapshot;
+  const campaigns = snapshot.campaigns
+    .filter((c) => c.owner === wallet)
+    .map((c) => ({
+      campaignId: c.campaignId,
+      closed: c.closed,
+      deposit: String(c.deposit),
+      available: String(c.available),
+      reserved: String(c.reserved),
+      earned: String(c.finalized),
+      reclaimed: String(c.reclaimed),
+    }));
+  const sales = receipts.filter((o) => o.seller === wallet);
+  const kept = sales.filter((o) => o.status === "finalized");
+  const retained = kept.reduce((n, o) => n + BigInt(o.price), 0n);
+  const cost = kept.reduce((n, o) => n + BigInt(o.reward), 0n);
+  const ratio = (n: bigint, d: bigint) =>
+    d === 0n ? null : { numerator: String(n), denominator: String(d) };
+  const metrics = {
+    paid: sales.length,
+    pickedUp: sales.filter((r) => r.pickup).length,
+    refunded: sales.filter((r) => r.status === "refunded").length,
+    cancelled: sales.filter((r) => r.status === "cancelled").length,
+    expired: sales.filter((r) => r.status === "expired").length,
+    finalized: kept.length,
+    retainedSales: String(retained),
+    rewardSpend: String(cost),
+    rewardCostPerKeptOrder: ratio(cost, BigInt(kept.length)),
+    retainedSalesPerRewardUnit: ratio(retained, cost),
+  };
+  const orders = receipts.flatMap((r) => {
+    const role =
+      wallet === r.seller
+        ? "seller"
+        : wallet === r.buyer
+          ? "buyer"
+          : wallet === r.referrer
+            ? "referrer"
+            : null;
+    if (!role) return [];
+    const reward = r.credits.find((c) => c.kind === "referralReward");
+    const rewardStatus = reward
+      ? reward.withdrawn
+        ? "withdrawn"
+        : "claimable"
+      : r.resolution
+        ? "released"
+        : "pending";
+    return [
+      {
+        role,
+        orderId: r.orderId,
+        campaignId: r.campaignId,
+        price: r.price,
+        reward: r.reward,
+        status: r.status,
+        pickupBy: r.payment.pickupBy,
+        unlockAt: r.pickup?.unlockAt ?? null,
+        rewardStatus,
+      },
+    ];
+  });
+  const credits = snapshot.credits
+    .filter((c) => c.payee === wallet)
+    .map((c) => ({
+      sourceId: c.sourceId,
+      kind: ["buyerRefund", "saleProceeds", "referralReward", "budgetReclaim"][c.kind],
+      amount: String(c.amount),
+      withdrawn: c.withdrawn,
+      withdraw: c.withdrawn ? null : action(wallet, contract, "withdraw", c.allocationId),
+    }));
+  return {
+    chainId,
+    contract,
+    block: String(height),
+    hash,
+    timestamp: String(timestamp),
+    confirmations: String(confirmations),
+    campaigns,
+    orders,
+    credits,
+    metrics,
+  };
+}
+
+export function statementReader(read: () => Promise<Snapshot>, contract: Address) {
+  let inflight: Promise<Snapshot> | undefined;
+  let last: Snapshot | undefined;
+  let checkedAt = 0;
+  return async (wallet: Address) => {
+    if (!last || Date.now() - checkedAt > 10_000) {
+      inflight ??= read().finally(() => {
+        inflight = undefined;
+      });
+      last = await inflight;
+      checkedAt = Date.now();
+    }
+    if (last.contract !== contract || last.timestamp < BigInt(Math.floor(Date.now() / 1000)) - 150n)
+      throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    return accountStatement(last, wallet);
+  };
+}

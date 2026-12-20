@@ -1,3 +1,6 @@
+import { accountStatement } from "../src/ledger/account.ts";
+import { reconcile } from "../src/ledger/sync.ts";
+import { uniqueLogs } from "../src/ledger/project.ts";
 import { manifest as buildProof, verify } from "./me/proof.ts";
 import { mock } from "node:test";
 import { settle } from "./me/sale.ts";
@@ -88,6 +91,11 @@ await withAnvil(chainId, async (port) => {
     } finally {
       api.close();
     }
+    const config = { transport, pin: manifest, path: join(dir, "ledger.sqlite"), confirmations: 1 };
+    const initial = await reconcile(config, "rebuild");
+    assert.equal(initial.events, 2);
+    assert.equal(accountStatement(initial, owner.address).metrics.rewardCostPerKeptOrder, null);
+    const snapshot = await client.snapshot();
     const advance = async (step: string) => {
       if (step !== "secondPickup") return;
       const now = Date.now();
@@ -101,6 +109,36 @@ await withAnvil(chainId, async (port) => {
       assert.equal(await client.getBalance({ address: manifest.contract }), 18n * evmUnitsPerUmec);
       const replay = await settle(setup, manifest, wallets, () => {});
       assert.deepEqual(replay, sale);
+      const ledger = await reconcile(config);
+      assert.equal(ledger.events, 14);
+      assert.equal(ledger.credits.length, 3);
+      assert.equal(ledger.surplus, 0n);
+      assert.deepEqual(await reconcile(config, "compare"), ledger);
+      assert.deepEqual(await reconcile(config), ledger);
+      const seller = accountStatement(ledger, owner.address);
+      assert.equal(seller.metrics.finalized, 1);
+      assert.equal(seller.metrics.refunded, 1);
+      assert.equal(seller.metrics.rewardSpend, String(2n * evmUnitsPerUmec));
+      assert.equal(seller.metrics.retainedSales, String(20n * evmUnitsPerUmec));
+      assert.equal(
+        accountStatement(ledger, wallets.first.address).orders[0]?.rewardStatus,
+        "released",
+      );
+      assert.equal(
+        accountStatement(ledger, wallets.second.address).orders[0]?.rewardStatus,
+        "withdrawn",
+      );
+      assert.equal(accountStatement(ledger, wallet().address).orders.length, 0);
+      const logs = await client.getLogs({
+        address: manifest.contract,
+        fromBlock: 1n,
+        toBlock: "latest",
+      });
+      assert.equal(uniqueLogs(manifest.contract, [...logs, ...logs]).length, logs.length);
+      assert.throws(
+        () => uniqueLogs(manifest.contract, [...logs, { ...logs[0]!, data: "0x11" }]),
+        /LEDGER_MISMATCH/,
+      );
       const proof = buildProof(manifest, sale);
       const result = await verify(proof, transport);
       assert.deepEqual(result.availableUmec, ["10", "8"]);
@@ -127,8 +165,18 @@ await withAnvil(chainId, async (port) => {
     } finally {
       mock.timers.reset();
     }
+    await client.revert({ id: snapshot });
+    await client.mine({ blocks: 18 });
+    await assert.rejects(reconcile(config, "compare"), /LEDGER_MISMATCH/);
+    const repaired = await reconcile(config);
+    assert.equal(repaired.events, 2);
+    assert.equal(repaired.balance, initial.balance);
+    assert.deepEqual(repaired.campaigns, initial.campaigns);
+    assert.equal(repaired.receipts.length, 0);
+    assert.deepEqual(await reconcile(config, "compare"), repaired);
     console.log(
       JSON.stringify({
+        reorgRecovered: true,
         network: "local-anvil",
         deployment: 1,
         offers: 2,

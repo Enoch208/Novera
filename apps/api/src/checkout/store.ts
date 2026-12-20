@@ -215,7 +215,7 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         )
         .get(scope, trackingId, wallet);
       if (!row) throw new CheckoutError(404, "TRANSACTION_UNKNOWN");
-      return row as Intent & { hash: Hex };
+      return row as Intent & { hash: Hex; fromBlock: string };
     },
     purchase(id: Hex, wallet: Address) {
       const row = db

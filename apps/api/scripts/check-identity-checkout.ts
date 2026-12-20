@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { campaignInput, checkoutAbi, eligibilityMode, metaEarthTestnetId } from "@novera/protocol";
+import {
+  campaignInput,
+  checkoutAbi,
+  eligibilityMode,
+  metaEarthTestnetId,
+  type SettlementAction,
+} from "@novera/protocol";
 import {
   createTestClient,
   defineChain,
@@ -280,6 +287,93 @@ await withAnvil(chain.id, async (port) => {
       api.attempts(buyer.address).items.map((i) => i.id),
       [latest.permit.orderId, one.permit.orderId],
     );
+    // Closing stops sales, but does not strand reserved rewards or buyer funds.
+    const late = account();
+    identities.set(late.address, "private-late-buyer");
+    await rpc.setBalance({ address: late.address, value: 10n ** 20n });
+    const missed = await api.quote(late.address, "missed-order", c.input);
+    await pay(buyer, latest.transaction);
+    await pay(late, missed.transaction);
+    const cancelledId = latest.permit.orderId;
+    const expiredId = missed.permit.orderId;
+    const exit = async (wallet: PrivateKeyAccount, operation: SettlementAction, id: Hex) => {
+      const { transaction } = await api.preflight(wallet.address, operation, id);
+      const { transactionHash: hash } = await pay(wallet, transaction);
+      const { trackingId } = await api.track(wallet.address, hash, { operation, id, hash });
+      const tracked = await api.tracked(wallet.address, trackingId);
+      assert.equal(tracked.status, "confirmed");
+      assert.equal(tracked.hash, hash);
+    };
+    const budget = async (free: string, held: string, recovered: string) => {
+      const { available, reserved, reclaimed, closed } = await api.funding(other.address, c.id);
+      assert(closed);
+      assert.deepEqual([available, reserved, reclaimed], [free, held, recovered]);
+    };
+    outage = true;
+    await exit(other, "close", c.id);
+    await budget("6", "4", "0");
+    await exit(other, "reclaimAvailable", c.id);
+    await budget("0", "4", "6");
+    await exit(buyer, "cancel", cancelledId);
+    assert.equal((await api.order(buyer.address, cancelledId)).status, "cancelled");
+    await budget("2", "2", "6");
+    await exit(other, "reclaimAvailable", c.id);
+    await budget("0", "2", "8");
+    await assert.rejects(api.preflight(other.address, "expirePickup", expiredId), /CALL_REVERTED/);
+    const pending = await api.order(late.address, expiredId);
+    assert("payment" in pending);
+    const deadline = BigInt(pending.payment.pickupBy);
+    mock.timers.enable({ apis: ["Date"], now: Number(deadline) * 1000 });
+    try {
+      await rpc.setNextBlockTimestamp({ timestamp: deadline });
+      await rpc.mine({ blocks: 1 });
+      const due = await api.order(late.address, expiredId);
+      assert.deepEqual(
+        due.actions.map((a) => a.method),
+        ["expirePickup"],
+      );
+      await assert.rejects(
+        api.preflight(late.address, "confirmPickup", expiredId),
+        /CALL_REVERTED/,
+      );
+      await assert.rejects(api.preflight(late.address, "cancel", expiredId), /CALL_REVERTED/);
+      await exit(other, "expirePickup", expiredId);
+      assert.equal((await api.order(late.address, expiredId)).status, "expired");
+      await budget("2", "0", "8");
+      await exit(other, "reclaimAvailable", c.id);
+      await budget("0", "0", "10");
+      await assert.rejects(api.preflight(other.address, "reclaimAvailable", c.id), /CALL_REVERTED/);
+      const credits = async () =>
+        (await setup.ledger()).credits.filter((credit) =>
+          [c.id, cancelledId, expiredId].includes(credit.sourceId),
+        );
+      const issued = await credits();
+      assert.deepEqual(
+        issued.map(({ sourceId, kind, payee, amount }) => [sourceId, kind, payee, amount]),
+        [
+          [c.id, 3, other.address, 6n],
+          [cancelledId, 0, buyer.address, 20n],
+          [c.id, 3, other.address, 2n],
+          [expiredId, 0, late.address, 20n],
+          [c.id, 3, other.address, 2n],
+        ],
+      );
+      for (const credit of issued) {
+        const wallet = [buyer, late, other].find((w) => w.address === credit.payee);
+        assert(wallet && !credit.withdrawn);
+        await exit(wallet, "withdraw", credit.allocationId);
+        await assert.rejects(
+          api.preflight(wallet.address, "withdraw", credit.allocationId),
+          /CREDIT_UNKNOWN/,
+        );
+      }
+      const settled = await credits();
+      assert.equal(settled.length, 5);
+      assert(settled.every((credit) => credit.withdrawn));
+    } finally {
+      mock.timers.reset();
+      outage = false;
+    }
     const persisted = await readFile(path);
     for (const value of [...identities.values(), "private-new-binding", key, key.slice(2)])
       assert(!persisted.includes(value));
@@ -292,6 +386,8 @@ await withAnvil(chain.id, async (port) => {
         retryAfterRefund: true,
         independentMerchant: true,
         rawIdentityStored: false,
+        closedOfferReclaims: 3,
+        offlineExits: true,
       }) + "\n",
     );
   } finally {

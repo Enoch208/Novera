@@ -5,6 +5,7 @@ import {
   campaignIdInput,
   campaignInput,
   offerDraft,
+  identityOfferDraft,
   transactionInput,
   transactionOperation,
   quoteInput,
@@ -80,7 +81,8 @@ export function createCheckoutRoutes(
     await next();
   };
   app.post("/api/campaigns/prepare", ...writes, consent, async (c) => {
-    const draft = z.union([campaignInput, offerDraft]).parse(await c.req.json());
+    const profileDraft = c.var.checkout.profile === "meId" ? identityOfferDraft : offerDraft;
+    const draft = z.union([campaignInput, profileDraft]).parse(await c.req.json());
     return c.json(await c.var.checkout.prepare(c.var.wallet, c.var.key, draft));
   });
   app.post("/api/campaigns/:id/links", ...writes, consent, async (c) => {

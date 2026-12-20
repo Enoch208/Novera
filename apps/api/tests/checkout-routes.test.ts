@@ -122,21 +122,50 @@ it("rate limits repeated link requests and leaves public reads independent", asy
   expect(unknown.headers.get("cache-control")).toBe("no-store");
 });
 
+const exported = {
+  item: "Jollof & grilled chicken",
+  pickup: "Campus Kitchen · Main gate",
+  price: 20,
+  reward: 2,
+  slots: 5,
+  hours: 24,
+  pickupMinutes: 15,
+  holdSeconds: 60,
+  deposit: 10,
+  status: "draft",
+  mode: "wallet",
+};
+
+it("freezes an exported ME ID draft only on a matching deployment after consent", async () => {
+  const resolve = vi.fn(() =>
+    Promise.resolve({ status: "linked", did: "private-test-merchant" } as const),
+  );
+  const { post, headers } = await client(
+    false,
+    identityPolicy(address, generatePrivateKey(), resolve),
+  );
+  const input = { ...exported, mode: "meId" };
+  const consent = { ...headers, "X-ME-ID-Consent": "checkout" };
+  expect((await post(path, input, headers)).status).toBe(403);
+  for (const invalid of [exported, { ...input, deposit: 9 }, { ...input, owner: owner.address }]) {
+    expect((await post(path, invalid, consent)).status).toBe(400);
+  }
+  expect(resolve).not.toHaveBeenCalled();
+  const prepared = await post(path, input, consent);
+  expect(prepared.status).toBe(200);
+  const data = await prepared.json();
+  expect(data).toMatchObject({
+    terms: { mode: 1, price: "200000000000", reward: "20000000000", endsAt: "87400" },
+    permit: { mode: 1, fundingAmount: "100000000000" },
+    transaction: { value: "100000000000" },
+  });
+  expect(JSON.stringify(data)).not.toContain("private-test-merchant");
+  expect(await (await post(path, input, consent)).json()).toEqual(data);
+  expect(resolve).toHaveBeenCalledExactlyOnceWith(owner.address);
+});
+
 it("freezes an exported wallet draft once against chain time and checks the displayed deposit", async () => {
   const { post, headers } = await client();
-  const exported = {
-    item: "Jollof & grilled chicken",
-    pickup: "Campus Kitchen · Main gate",
-    price: 20,
-    reward: 2,
-    slots: 5,
-    hours: 24,
-    pickupMinutes: 15,
-    holdSeconds: 60,
-    deposit: 10,
-    status: "draft",
-    mode: "wallet",
-  };
   for (const altered of [
     { mode: "meId" },
     { reward: 20, deposit: 100 },

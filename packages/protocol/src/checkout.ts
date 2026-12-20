@@ -49,22 +49,26 @@ export const campaignInput = z
 
 // Match the merchant draft export. The quoted deposit is a cross-check only.
 const draftNumber = z.int().positive().max(1_000_000);
-export const offerDraft = z
-  .strictObject({
-    status: z.literal("draft"),
-    mode: z.literal("wallet"),
-    item: z.string(),
-    pickup: z.string(),
-    price: draftNumber,
-    reward: draftNumber,
-    slots: draftNumber,
-    hours: draftNumber,
-    pickupMinutes: draftNumber,
-    holdSeconds: draftNumber,
-    deposit: z.int().positive(),
-  })
-  .refine((d) => BigInt(d.deposit) === BigInt(d.reward) * BigInt(d.slots));
-export type OfferDraft = z.output<typeof offerDraft>;
+function merchantDraft<M extends "wallet" | "meId">(mode: M) {
+  return z
+    .strictObject({
+      status: z.literal("draft"),
+      mode: z.literal(mode),
+      item: z.string(),
+      pickup: z.string(),
+      price: draftNumber,
+      reward: draftNumber,
+      slots: draftNumber,
+      hours: draftNumber,
+      pickupMinutes: draftNumber,
+      holdSeconds: draftNumber,
+      deposit: z.int().positive(),
+    })
+    .refine((d) => BigInt(d.deposit) === BigInt(d.reward) * BigInt(d.slots));
+}
+export const offerDraft = merchantDraft("wallet");
+export const identityOfferDraft = merchantDraft("meId");
+export type OfferDraft = z.output<typeof offerDraft | typeof identityOfferDraft>;
 
 export function freezeDraft(draft: OfferDraft, timestamp: bigint) {
   return campaignInput.parse({

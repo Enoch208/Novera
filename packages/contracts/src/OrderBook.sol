@@ -15,13 +15,18 @@ library OrderBook {
     error BuyerOnly();
     error PickupWindowClosed();
     error PickupStillOpen();
+    error SellerOnly();
+    error ReturnWindowClosed();
+    error ReturnWindowOpen();
 
     enum Status {
         Unused,
         Paid,
         Holding,
         Cancelled,
-        Expired
+        Expired,
+        Refunded,
+        Finalized
     }
 
     struct Terms {
@@ -109,6 +114,25 @@ library OrderBook {
         if (block.timestamp < order.pickupBy) revert PickupStillOpen();
         order.status = Status.Expired;
         self.rewards.release(orderId);
+    }
+
+    function refund(State storage self, bytes32 orderId) internal {
+        Order storage order = self.orders[orderId];
+        if (order.status != Status.Holding) revert InvalidOrderStatus();
+        bytes32 campaignId = self.rewards.orders[orderId].campaignId;
+        if (msg.sender != self.terms[campaignId].owner) revert SellerOnly();
+        if (block.timestamp >= order.unlockAt) revert ReturnWindowClosed();
+        order.status = Status.Refunded;
+        self.rewards.release(orderId);
+    }
+
+    /// @dev Anyone can finalize a mature order. The referrer stays fixed at payment.
+    function finalize(State storage self, bytes32 orderId) internal returns (uint256 reward) {
+        Order storage order = self.orders[orderId];
+        if (order.status != Status.Holding) revert InvalidOrderStatus();
+        if (block.timestamp < order.unlockAt) revert ReturnWindowOpen();
+        order.status = Status.Finalized;
+        return self.rewards.finalize(orderId);
     }
 
     function _awaitingPickup(State storage self, bytes32 orderId)

@@ -4,7 +4,7 @@ import type { DemoSale } from "../../../../demo/world/types";
 import type { DemoWorld } from "../../../../demo/world/world";
 import type { DemoInput } from "../handler";
 import { DEMO_CHAIN_ID, actor } from "./basics";
-import { campaignOf, merchantOf, productOf } from "./catalog";
+import { campaignOf, merchantOf, productMedia, productOf } from "./catalog";
 import { nodeOf } from "./graph";
 import { proceedsState, refundRequestOf } from "./receipt";
 
@@ -22,7 +22,9 @@ export const purchaseRow = (world: DemoWorld, sale: DemoSale): PurchaseRow => {
     chainId: DEMO_CHAIN_ID,
     campaignId: sale.campaignId,
     productTitle: product?.title ?? "",
-    image: null,
+    image: product
+      ? (productMedia(world, product).find((entry) => entry.kind === "image")?.url ?? null)
+      : null,
     merchantName: merchant?.name ?? "",
     referrerHandle: node ? actor(world, node.owner).handle : null,
     amountPaid: sale.price.toString(),

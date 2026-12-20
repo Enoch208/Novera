@@ -9,6 +9,7 @@ import type {
 } from "../../../../demo/world/types";
 import type { DemoWorld } from "../../../../demo/world/world";
 import { DEMO_CHAIN_ID, DEMO_PROTOCOL_ADDRESS, tokenInfo } from "./basics";
+import productCovers from "./product-covers.json";
 import { countsOf, rewardLedgerOf, salesOf } from "./settlement";
 
 export type CampaignCard = ClientOutput<"campaigns.get">;
@@ -57,6 +58,30 @@ export const isExhausted = (world: DemoWorld, campaign: DemoCampaign, now: numbe
   campaign.status !== "unfunded" &&
   rewardLedgerOf(world, campaign).available < rewardPerSale(world, campaign, now);
 
+const covers: Readonly<Record<string, { file: string; size: number; sha256: string }>> =
+  productCovers;
+
+export const productMedia = (world: DemoWorld, product: DemoProduct): ProductWire["media"] => {
+  const media = world.assets
+    .filter((entry) => entry.productId === product.id)
+    .map((entry) => entry.asset);
+  const cover = covers[product.id];
+  if (!cover || media.some((item) => item.kind === "image")) return media;
+  const origin = typeof window === "undefined" ? "https://novera.example" : window.location.origin;
+  return [
+    {
+      id: `demo-asset-${cover.sha256.slice(0, 16)}`,
+      kind: "image",
+      size: cover.size,
+      sha256: cover.sha256,
+      width: 452,
+      height: 282,
+      url: new URL(`/demo/products/${cover.file}.webp`, origin).href,
+    },
+    ...media,
+  ];
+};
+
 export const productWire = (world: DemoWorld, product: DemoProduct): ProductWire => ({
   id: product.id,
   merchantId: product.merchantId,
@@ -64,7 +89,7 @@ export const productWire = (world: DemoWorld, product: DemoProduct): ProductWire
   summary: product.summary,
   outcome: product.outcome,
   description: product.description,
-  media: world.assets.filter((entry) => entry.productId === product.id).map((entry) => entry.asset),
+  media: productMedia(world, product),
   priceBaseUnits: product.price.toString(),
   token: tokenInfo(world, product.token),
   category: product.category,

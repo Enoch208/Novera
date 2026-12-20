@@ -1,0 +1,62 @@
+{
+  "demo-p-1": {
+    "file": "invoice-pack",
+    "size": 13000,
+    "sha256": "bdc41c20eb137feb48e5f19a8a6b916cead17324274b86908e629e36efa9a666"
+  },
+  "demo-p-2": {
+    "file": "brand-kit",
+    "size": 12864,
+    "sha256": "e01b06850152af7769e413f9ade9b28f3427c34d389916d620f0e7c95bcfdace"
+  },
+  "demo-p-3": {
+    "file": "client-portal",
+    "size": 14790,
+    "sha256": "f4c8016581e9906a7447ad112fb75c5211e0446e5520e83fcf9bd2a2c3b9c8c9"
+  },
+  "demo-p-4": {
+    "file": "line-icons",
+    "size": 14114,
+    "sha256": "2841b64b4fe916bca5e4b9b70fde01c4e0599ae41c0e3ec512f1e82186bec106"
+  },
+  "demo-p-5": {
+    "file": "proposal-emails",
+    "size": 15130,
+    "sha256": "2a89672415eec8207c758bff897d370c3c3982a43674d003991d7391fb021425"
+  },
+  "demo-p-6": {
+    "file": "studio-planner",
+    "size": 15714,
+    "sha256": "c0618718ffd35b4e40658af4be7c8f1f110b74d4e71cf435ac0ac8fc02f7705d"
+  },
+  "demo-p-7": {
+    "file": "regex-cookbook",
+    "size": 10940,
+    "sha256": "2fbaadc1e653d3b8b8a3007213dfbbe60e8420487c9ba0690d1a1813cff96c28"
+  },
+  "demo-p-8": {
+    "file": "mockline",
+    "size": 8070,
+    "sha256": "5cd64fab6ba26b454d4b1a54db696a7d9c68e7b3a84402187ddaa9fb4e8ea3a8"
+  },
+  "demo-p-9": {
+    "file": "pricing-report",
+    "size": 16296,
+    "sha256": "a70db63ecc883a9f1428e329ebabc6291d5365d091c98360a2b0251b6b3b40aa"
+  },
+  "demo-p-10": {
+    "file": "auto-layout",
+    "size": 8108,
+    "sha256": "e8c173fbd4b7704bd283170ce7d71626e7f3700f507eda7a1716302a3423ed99"
+  },
+  "demo-p-11": {
+    "file": "pro-templates",
+    "size": 9900,
+    "sha256": "c839467edd72b4a21b3520811db695c905c56d45aacebe6eed8fc144d671dc89"
+  },
+  "demo-p-12": {
+    "file": "field-notebook",
+    "size": 21212,
+    "sha256": "e00f17935635c4b1a9bfa06ee8fd6a968e45ecd04a013ccc0072e8c0f884f9b6"
+  }
+}

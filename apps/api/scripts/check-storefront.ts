@@ -287,6 +287,14 @@ for (const [mode, scenario, width] of [
           await customer.wait("Review your order");
           assert(!customer.connected());
           await customer.consent();
+          if (scenario === "refund") {
+            await customer.page.getByText("Network and privacy", { exact: true }).click();
+            const analytics = customer.page.getByRole("checkbox", {
+              name: /Share checkout activity/,
+            });
+            assert(!(await analytics.isChecked()));
+            await analytics.click();
+          }
           await customer.click("Check eligibility");
           await customer.wait("Eligible");
           assert.equal(customer.count(), 0);
@@ -311,11 +319,24 @@ for (const [mode, scenario, width] of [
           await operator.page.goto(origin + "/merchant");
           await operator.click("Connect wallet");
           await operator.wait("Awaiting pickup");
+          await operator.page.getByText("Campaign report", { exact: true }).click();
+          const download = operator.page.waitForEvent("download");
+          await operator.click("Download CSV");
+          const csv = await readFile(await (await download).path(), "utf8");
+          assert(
+            ![buyer.address, source.address, seller.address, "Campus Kitchen"].some((value) =>
+              csv.toLowerCase().includes(value.toLowerCase()),
+            ),
+          );
+          const row = csv.trim().split("\n").at(-1)?.split(",");
+          const count = scenario === "refund" ? "1" : "0";
+          assert.deepEqual(row?.slice(9, 12), [count, count, "1"]);
           await operator.page.getByRole("link", { name: "Manage offer", exact: true }).click();
           await operator.wait("Reserved rewards stay with open orders.");
           await operator.page.locator("main a[href='/merchant']").click();
           await operator.wait("Awaiting pickup");
           await operator.page.locator("main a[href^='/orders/']").first().click();
+          assert(!csv.includes(operator.page.url().split("/").at(-1) ?? ""));
           await operator.click("Mark ready for pickup");
           await operator.wait("Ready for pickup");
           assert.equal(operator.count(), 0);

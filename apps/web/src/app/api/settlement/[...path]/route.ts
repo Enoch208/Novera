@@ -3,9 +3,9 @@ import { getDeployment } from "@/lib/settlement/offers-server";
 import type { NextRequest } from "next/server";
 
 const post =
-  /^(?:auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|orders\/(?:quote|0x[\da-fA-F]{64}\/(?:ready|proof(?:\/revoke)?))|transactions)$/;
+  /^(?:auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|referrals\/[A-Za-z0-9_-]{32}\/activity|orders\/(?:quote|0x[\da-fA-F]{64}\/(?:ready|proof(?:\/revoke)?))|transactions)$/;
 const get =
-  /^(?:me\/(?:attempts|settlement|links|dashboard\/(?:seller|buyer|referrer))|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|refund|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
+  /^(?:me\/(?:attempts|settlement(?:\.csv)?|links|dashboard\/(?:seller|buyer|referrer))|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|refund|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
 const cookie = "__Host-novera_session";
 const safeHeaders = {
   "Cache-Control": "private, no-store",
@@ -69,6 +69,17 @@ async function relay(request: NextRequest, ctx: { params: Promise<{ path: string
       cache: "no-store",
       signal: AbortSignal.timeout(25000),
     });
+    if (path === "me/settlement.csv" && response.ok) {
+      if (!response.headers.get("content-type")?.startsWith("text/csv"))
+        return fail(503, "CHECKOUT_UNAVAILABLE");
+      return new Response(response.body, {
+        headers: {
+          ...safeHeaders,
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="novera-testnet-campaigns.csv"',
+        },
+      });
+    }
     if (
       response.status !== 204 &&
       !response.headers.get("content-type")?.includes("application/json")

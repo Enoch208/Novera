@@ -16,6 +16,7 @@ import {
 import { routes, routeTo } from "@/lib/routes";
 import { PrivatePage } from "./hub";
 import { Resource } from "./resource";
+import { MerchantReport } from "./report";
 import { RecommendationLinks } from "./recommendation-links";
 
 const pages: Record<Role, [string, string]> = {
@@ -78,7 +79,10 @@ function Offers({ data }: { data: Overview }) {
       </Card>
     );
   return (
-    <section aria-label="Your offers" className="grid items-start gap-4 lg:grid-cols-2">
+    <section
+      aria-label="Your offers"
+      className={data.campaigns.length === 1 ? "min-w-0" : "grid items-start gap-4 lg:grid-cols-2"}
+    >
       {data.campaigns.map((c) => (
         <Card key={c.campaignId} className="min-w-0 space-y-4">
           <div className="flex items-start justify-between gap-3">
@@ -203,7 +207,15 @@ export function OverviewPage({ role }: { role: Role }) {
                 </div>
               }
             >
-              {role === "seller" && <Offers data={data} />}
+              {role === "seller" &&
+                (data.campaigns.length === 1 ? (
+                  <div className="grid items-start gap-4 lg:grid-cols-2">
+                    <Offers data={data} />
+                    <Orders data={data} />
+                  </div>
+                ) : (
+                  <Offers data={data} />
+                ))}
               {role === "referrer" && (
                 <>
                   <Figures
@@ -227,8 +239,11 @@ export function OverviewPage({ role }: { role: Role }) {
                   <RecommendationLinks app={app} session={session} />
                 </>
               )}
-              {(role !== "seller" || data.campaigns.length > 0 || data.orders.length > 0) && (
-                <Orders data={data} />
+              {(role !== "seller" ||
+                data.campaigns.length > 1 ||
+                (data.campaigns.length === 0 && data.orders.length > 0)) && <Orders data={data} />}
+              {role === "seller" && data.campaigns.length > 0 && (
+                <MerchantReport session={session} />
               )}
             </ProductPage>
           )}

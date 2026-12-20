@@ -8,6 +8,7 @@ import {
   browserWallet,
   CheckoutIssue,
   rejected,
+  request,
   send,
   signIn,
   switchNetwork,
@@ -65,6 +66,7 @@ export function useCheckout(
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
+  const [analytics, shareActivity] = useState(false);
   const [consent, agree] = useState(false);
   const guard = useRef(false);
   const generation = useRef(0);
@@ -87,6 +89,7 @@ export function useCheckout(
       setIssue("ACCOUNT_CHANGED");
       setMessage("The wallet or network changed. Check the selected account before continuing.");
       agree(false);
+      shareActivity(false);
       retryKey.current = "";
     };
     if (!context && !result && !pending) return;
@@ -208,6 +211,18 @@ export function useCheckout(
         return;
       }
       setBusy(intent.kind === "fund" ? "Checking funding" : "Checking eligibility");
+      if (intent.kind === "pay" && analytics) {
+        // Only count a signed-in visitor who explicitly opted in and chose checkout.
+        // Activity is independent of payment approval and never blocks eligibility.
+        const path = "referrals/" + intent.code + "/activity";
+        for (const event of ["open", "checkoutStarted"]) {
+          void request(path, {
+            csrf: session.csrfToken,
+            body: { event, consent: true },
+            key: retryKey.current + "-" + event,
+          }).catch(() => undefined);
+        }
+      }
       const review = await prepare(intent, app, session, retryKey.current);
       await assertWallet(wallet, session.address);
       if (valid()) setContext({ review, session, wallet });
@@ -352,6 +367,8 @@ export function useCheckout(
     issue,
     message,
     needsConsent,
+    analytics,
+    shareActivity,
     consent,
     agree,
     begin,

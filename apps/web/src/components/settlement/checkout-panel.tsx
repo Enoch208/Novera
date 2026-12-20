@@ -176,9 +176,25 @@ export function CheckoutPanel({
         {label}
       </Button>
       <details className="text-muted text-sm">
-        <summary className="cursor-pointer">ME Hub testnet · Chain {app.chainId}</summary>
+        <summary className="cursor-pointer">
+          {kind === "pay" && !saved && !review
+            ? "Network and privacy"
+            : "ME Hub testnet · Chain " + String(app.chainId)}
+        </summary>
         <div className="mt-2 space-y-2">
-          <p>Amounts are in umec, the smallest unit of test MEC. No real funds.</p>
+          <p>
+            ME Hub testnet · Chain {app.chainId}. Amounts are in umec, the smallest unit of test
+            MEC.
+          </p>
+          {kind === "pay" && !saved && !review && (
+            <Checkbox
+              label="Share checkout activity"
+              checked={flow.analytics}
+              disabled={!!busy}
+              onCheckedChange={flow.shareActivity}
+              description="Optional. When you check eligibility, Novera counts this wallet’s visit and checkout start in the shop’s totals."
+            />
+          )}
           <CopyField
             value={app.contract}
             label="Copy settlement contract"

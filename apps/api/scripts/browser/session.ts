@@ -148,5 +148,5 @@ export async function mobileSession(browser: Browser, origin: string, wallet: Pr
     assert.equal(resumed.address, wallet.address);
     csrf = resumed.csrfToken;
   }
-  return { request, signIn, refresh };
+  return { request, signIn, refresh, page };
 }

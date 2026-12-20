@@ -29,11 +29,14 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
     throw new RangeError("Use a separate ME ID key.");
   const address = getAddress(contract);
   const { evmRpcUrl } = metaEarthTestnetConfig(env.ME_EVM_RPC_URL);
-  const transport = http(evmRpcUrl, {
+  const rpcOptions = {
     retryCount: 0,
     timeout: 5_000,
     fetchOptions: { redirect: "error" },
-  });
+  } as const;
+  const transport = http(evmRpcUrl, rpcOptions);
+  // Batch only the snapshot reads. Transaction submission and verification keep their transports.
+  const snapshots = http(evmRpcUrl, { ...rpcOptions, batch: { batchSize: 10, wait: 0 } });
   let signer;
   try {
     signer = privateKeyToAccount(key);
@@ -52,7 +55,7 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
     ledger: deploymentLedger(pin, transport, policy),
     ...(profile === "meId" ? { identity: identityPolicy(address, tagKey) } : {}),
     path: stateFile("checkout.sqlite"),
-    read: settlementReader(transport, address, signer.address, policy, {
+    read: settlementReader(snapshots, address, signer.address, policy, {
       checkpoint: hubBlockOne,
       codeHash: pin.codeHash,
     }),

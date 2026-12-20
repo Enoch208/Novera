@@ -73,26 +73,13 @@ export function settlementReader(
     // Read all fields at one height, then check that its hash is still canonical.
     const blockNumber = head.number;
     const at = { address, abi: checkoutAbi, blockNumber };
-    const [mode, authority, code] = await Promise.all([
-      client.readContract({ ...at, functionName: "MODE" }),
-      client.readContract({ ...at, functionName: "PERMIT_SIGNER" }),
-      pin && client.getCode({ address, blockNumber }),
-    ]);
-    if (
-      (pin && (!code || keccak256(code) !== pin.codeHash)) ||
-      mode !== expectedMode ||
-      !isAddressEqual(authority, signer)
-    ) {
-      throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
-    }
-
-    const snapshot: Snapshot = { blockNumber, blockHash: head.hash, timestamp: head.timestamp };
-    if (offer) {
+    async function readCampaign() {
+      if (!offer) return undefined;
       const args = [offer.campaignId] as const;
-      if (buyer && (mode === eligibilityMode.meId) !== !!identity)
+      if (buyer && (expectedMode === eligibilityMode.meId) !== !!identity)
         throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
       const scope = identity?.scope ?? walletMerchantScope(offer.owner);
-      const [termsHash, closed, [terms, budget], reclaimed, rewardStatus] = await Promise.all([
+      return Promise.all([
         client.readContract({ ...at, functionName: "termsHashOf", args }),
         client.readContract({ ...at, functionName: "closed", args }),
         client.readContract({ ...at, functionName: "campaign", args }),
@@ -105,6 +92,25 @@ export function settlementReader(
             })
           : 0,
       ]);
+    }
+    // Independent reads at the same height can share one HTTP round trip.
+    const [mode, authority, code, fields] = await Promise.all([
+      client.readContract({ ...at, functionName: "MODE" }),
+      client.readContract({ ...at, functionName: "PERMIT_SIGNER" }),
+      pin && client.getCode({ address, blockNumber }),
+      readCampaign(),
+    ]);
+    if (
+      (pin && (!code || keccak256(code) !== pin.codeHash)) ||
+      mode !== expectedMode ||
+      !isAddressEqual(authority, signer)
+    ) {
+      throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
+    }
+
+    const snapshot: Snapshot = { blockNumber, blockHash: head.hash, timestamp: head.timestamp };
+    if (fields) {
+      const [termsHash, closed, [terms, budget], reclaimed, rewardStatus] = fields;
       if (termsHash === zeroHash) throw new CheckoutError(409, "AWAITING_FUNDING");
       snapshot.campaign = { ...terms, ...budget, reclaimed, closed, termsHash, rewardStatus };
     }

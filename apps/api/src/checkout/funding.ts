@@ -15,13 +15,18 @@ export function fundingReader(client: PublicClient, contract: Address, depth: nu
     const fromBlock = BigInt(intent.fromBlock);
     if (!blockHash || fromBlock > blockNumber) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     let funding = verified.get(intent.id);
-    if (
-      funding &&
-      (BigInt(funding.block) > blockNumber ||
-        (await client.getBlock({ blockNumber: BigInt(funding.block) })).hash !== funding.blockHash)
-    ) {
-      verified.delete(intent.id);
-      funding = undefined;
+    if (funding) {
+      // Recheck both canonical hashes together on a cache hit. A miss still
+      // needs the final head check after the receipt and logs are fetched.
+      if (BigInt(funding.block) <= blockNumber) {
+        const [creation, head] = await Promise.all([
+          client.getBlock({ blockNumber: BigInt(funding.block) }),
+          client.getBlock({ blockNumber }),
+        ]);
+        if (head.hash !== blockHash) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+        if (creation.hash !== funding.blockHash) funding = undefined;
+      } else funding = undefined;
+      if (!funding) verified.delete(intent.id);
     }
     if (!funding) {
       const toBlock = blockNumber < fromBlock + 1499n ? blockNumber : fromBlock + 1499n;
@@ -53,9 +58,9 @@ export function fundingReader(client: PublicClient, contract: Address, depth: nu
         blockHash: proof.blockHash,
         logIndex: proof.logIndex,
       };
+      if ((await client.getBlock({ blockNumber })).hash !== blockHash)
+        throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     }
-    if ((await client.getBlock({ blockNumber })).hash !== blockHash)
-      throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     const confirmations = blockNumber - BigInt(funding.block) + 1n;
     if (confirmations < BigInt(depth)) throw new CheckoutError(409, "AWAITING_FUNDING");
     const oldest = verified.keys().next();

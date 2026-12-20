@@ -326,6 +326,8 @@ export function createCheckout({
   async function resolve(code: string) {
     const { campaignId, referrer } = store.referral(code);
     const offer = await publicOffer(campaignId);
+    // An invitation can rotate while the Hub reads are in flight.
+    store.referral(code);
     return {
       ...offer,
       payeeCommitment: referralPayee(code, referrer),

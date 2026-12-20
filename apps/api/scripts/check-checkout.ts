@@ -540,6 +540,11 @@ await withAnvil(chain.id, async (port) => {
       path: join(dir, "keeper.sqlite"),
     };
     const due = [second.permit.orderId];
+    const manualPath = "transactions/preflight/finalize/" + second.permit.orderId;
+    // The first referrer is unrelated to this order.
+    await client.setBalance({ address: referrer.address, value: 10n ** 20n });
+    await recommend.get(secondPath, 404);
+    assert.deepEqual(await recommend.get(manualPath, 409), { error: "CALL_REVERTED" });
     assert.equal((await finalizeDue(options, due)).skipped, 1);
     await client.increaseTime({ seconds: 5 });
     await client.mine({ blocks: 1 });
@@ -587,7 +592,18 @@ await withAnvil(chain.id, async (port) => {
     } finally {
       await client.revert({ id: beforeRelay });
     }
-    await execute(order, buyer, secondPath, "finalize");
+    const manual = await recommend.get<Simulation>(manualPath);
+    assert.equal(manual.transaction.from, referrer.address);
+    assert.equal(manual.transaction.value, "0");
+    const finalizedByHelper = await submit(referrer, manual.transaction);
+    await actionTracking(
+      recommend,
+      "finalize",
+      second.permit.orderId,
+      finalizedByHelper.transactionHash,
+    );
+    await recommend.get(secondPath, 404);
+    await recommend.get(manualPath, 409);
     assert.equal(
       (await merchant.get<Budget>("campaigns/" + second.permit.campaignId)).finalized,
       "2",

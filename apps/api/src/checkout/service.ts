@@ -439,9 +439,11 @@ export function createCheckout({
       if (payee !== wallet || amount === 0n) throw new CheckoutError(404, "CREDIT_UNKNOWN");
     } else if (operation === "close" || operation === "reclaimAvailable") {
       if (store.campaign(id).owner !== wallet) throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
-    } else {
+    } else if (operation !== "expirePickup" && operation !== "finalize") {
       store.purchase(id, wallet);
     }
+    // Anyone may advance a due order. Simulation checks the on-chain
+    // deadline without granting the caller access to the private order.
     return simulate(client, action(wallet, address, operation, id).transaction, snapshot);
   }
 
@@ -455,7 +457,11 @@ export function createCheckout({
       if (operation === "close" || operation === "reclaimAvailable") {
         if (store.campaign(subject).owner !== wallet)
           throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
-      } else if (operation !== "withdraw") {
+      } else if (
+        operation !== "withdraw" &&
+        operation !== "expirePickup" &&
+        operation !== "finalize"
+      ) {
         const purchase = store.purchase(subject, wallet);
         if ((operation === "confirmPickup" || operation === "cancel") && purchase.wallet !== wallet)
           throw new CheckoutError(403, "BUYER_ONLY");

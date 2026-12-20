@@ -340,7 +340,8 @@ await withAnvil(chain.id, async (port) => {
     await budget("2", "2", "6");
     await exit(other, "reclaimAvailable", c.id);
     await budget("0", "2", "8");
-    await assert.rejects(api.preflight(other.address, "expirePickup", expiredId), /CALL_REVERTED/);
+    await assert.rejects(api.order(branch.address, expiredId), /ORDER_UNKNOWN/);
+    await assert.rejects(api.preflight(branch.address, "expirePickup", expiredId), /CALL_REVERTED/);
     const pending = await api.order(late.address, expiredId);
     assert("payment" in pending);
     const deadline = BigInt(pending.payment.pickupBy);
@@ -358,7 +359,8 @@ await withAnvil(chain.id, async (port) => {
         /CALL_REVERTED/,
       );
       await assert.rejects(api.preflight(late.address, "cancel", expiredId), /CALL_REVERTED/);
-      await exit(other, "expirePickup", expiredId);
+      await exit(branch, "expirePickup", expiredId);
+      await assert.rejects(api.order(branch.address, expiredId), /ORDER_UNKNOWN/);
       assert.equal((await api.order(late.address, expiredId)).status, "expired");
       await budget("2", "0", "8");
       await exit(other, "reclaimAvailable", c.id);

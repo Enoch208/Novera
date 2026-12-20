@@ -13,6 +13,7 @@
     "me:sync": "node apps/api/scripts/me/ledger.ts sync",
     "me:rebuild": "node apps/api/scripts/me/ledger.ts rebuild",
     "me:compare": "node apps/api/scripts/me/ledger.ts compare",
+    "me:keeper": "node --env-file-if-exists=apps/api/.env.keeper apps/api/scripts/me/keeper.ts",
     "me:status": "pnpm contracts:build && node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts status",
     "me:fund": "pnpm contracts:build && node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts fund",
     "me:smoke": "node --env-file-if-exists=apps/api/.env.me apps/api/scripts/me/live.ts smoke",

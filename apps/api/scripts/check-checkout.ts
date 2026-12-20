@@ -1,3 +1,8 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { finalizeDue } from "./me/jobs.ts";
+import { connect } from "./me/network.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -320,8 +325,30 @@ await withAnvil(chain.id, async (port) => {
     await submit(buyer, second.transaction);
     const secondPath = "orders/" + second.permit.orderId;
     await execute(order, buyer, secondPath, "confirmPickup");
+    const dir = await mkdtemp(join(tmpdir(), "novera-jobs-"));
+    const keeper = account();
+    await client.setBalance({ address: keeper.address, value: 10n ** 20n });
+    const options = {
+      contract: address,
+      account: keeper,
+      client: connect(transport),
+      maxGasPrice: 10n ** 11n,
+      path: join(dir, "keeper.sqlite"),
+    };
+    const due = [second.permit.orderId];
+    assert.equal((await finalizeDue(options, due)).skipped, 1);
     await client.increaseTime({ seconds: 5 });
     await client.mine({ blocks: 1 });
+    const mature = await client.snapshot();
+    try {
+      assert.equal((await finalizeDue(options, [...due, ...due])).sent, 1);
+      assert.equal((await finalizeDue(options, due)).skipped, 1);
+      assert.equal((await order.get<Order>(secondPath)).status, "finalized");
+      assert.equal(await client.getTransactionCount({ address: keeper.address }), 1);
+    } finally {
+      await client.revert({ id: mature });
+      await rm(dir, { recursive: true, force: true });
+    }
     await execute(order, buyer, secondPath, "finalize");
     assert.equal(
       (await merchant.get<Budget>("campaigns/" + second.permit.campaignId)).finalized,

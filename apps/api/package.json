@@ -1,0 +1,12 @@
+{
+  "name": "@novera/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@novera/protocol": "workspace:*",
+    "viem": "2.57.4"
+  }
+}

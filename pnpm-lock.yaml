@@ -21,6 +21,15 @@ importers:
         specifier: 5.0.3
         version: 5.0.3(@types/node@24.19.4)(vite@8.4.4(@types/node@24.19.4))
 
+  apps/api:
+    dependencies:
+      '@novera/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      viem:
+        specifier: 2.57.4
+        version: 2.57.4(typescript@5.9.3)(zod@4.6.6)
+
   packages/protocol:
     dependencies:
       viem:

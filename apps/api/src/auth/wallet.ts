@@ -1,0 +1,69 @@
+import { randomBytes } from "node:crypto";
+import { verifyMessage, type Address } from "viem";
+import { createSiweMessage } from "viem/siwe";
+import { walletChallengeInput, walletProofInput } from "@novera/protocol";
+
+const lifetimeMs = 5 * 60_000;
+const maxPending = 1_024;
+
+interface PendingChallenge {
+  address: Address;
+  message: string;
+  expiresAt: number;
+}
+
+/** Single-process challenge store. Use one instance per configured web origin. */
+export function createWalletChallenges(webOrigin: string) {
+  const url = URL.parse(webOrigin);
+  if (!url || url.protocol !== "https:" || url.origin !== webOrigin) {
+    throw new RangeError("Configure an HTTPS origin without a path.");
+  }
+  const domain = url.host;
+  const pending = new Map<string, PendingChallenge>();
+
+  function issue(origin: string | undefined, input: unknown) {
+    if (origin !== webOrigin) throw new Error("Sign-in origin is not allowed.");
+    const { address, chainId } = walletChallengeInput.parse(input);
+    const now = Date.now();
+    for (const [nonce, challenge] of pending) {
+      if (challenge.expiresAt <= now) pending.delete(nonce);
+    }
+    if (pending.size >= maxPending) throw new Error("Too many pending wallet challenges.");
+
+    const nonce = randomBytes(24).toString("hex");
+    const expiresAt = new Date(now + lifetimeMs);
+    const message = createSiweMessage({
+      address,
+      chainId,
+      domain,
+      uri: webOrigin,
+      version: "1",
+      nonce,
+      statement: "Sign in to Novera. This request does not authorize a transaction.",
+      issuedAt: new Date(now),
+      expirationTime: expiresAt,
+    });
+    pending.set(nonce, { address, message, expiresAt: expiresAt.getTime() });
+    return { nonce, message, expiresAt: expiresAt.toISOString() };
+  }
+
+  async function verify(origin: string | undefined, input: unknown) {
+    if (origin !== webOrigin) return null;
+    const proof = walletProofInput.safeParse(input);
+    if (!proof.success) return null;
+    const { nonce, signature, address, chainId } = proof.data;
+    const challenge = pending.get(nonce);
+    if (!challenge || challenge.address !== address || challenge.expiresAt <= Date.now()) {
+      return null;
+    }
+
+    const valid = await verifyMessage({ address, message: challenge.message, signature }).catch(
+      () => false,
+    );
+    // Recheck after the async verification. Only one concurrent request may consume the nonce.
+    if (!valid || challenge.expiresAt <= Date.now() || !pending.delete(nonce)) return null;
+    return { address, chainId };
+  }
+
+  return { issue, verify };
+}

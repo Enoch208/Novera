@@ -144,6 +144,7 @@ await withAnvil(chain.id, async (port) => {
     deploymentBlock: String(deployment.blockNumber),
   };
   const checkout = createCheckout({
+    confirmations: 2,
     ledger: () => reconcile({ pin, transport, path: ":memory:", confirmations: 1 }),
     webOrigin: origin,
     transport,
@@ -233,6 +234,12 @@ await withAnvil(chain.id, async (port) => {
       await simulate(merchant, "fund", draft.terms.campaignId, draft.transaction);
       const funded = await submit(owner, draft.transaction);
       const id = draft.terms.campaignId;
+      const waiting = await enroll(route, "enroll-" + item, {}, 409);
+      assert.deepEqual(waiting, { error: "AWAITING_FUNDING" });
+      await client.mine({ blocks: 1 });
+      const budgetBeforeTracking = await merchant.get<Budget>("campaigns/" + id);
+      assert.equal(budgetBeforeTracking.fundingReceipt?.transaction, funded.transactionHash);
+      assert.equal(budgetBeforeTracking.fundingReceipt.confirmations, "2");
       await track(merchant, "fund", id, funded.transactionHash);
       const wrong = await merchant<Tracking>("transactions", "wrong-" + item, {
         operation: "fund",
@@ -350,6 +357,8 @@ await withAnvil(chain.id, async (port) => {
       0,
     );
     const payment = await submit(buyer, first.transaction);
+    assert.equal((await order.get<{ status: string }>(pendingPath)).status, "confirming");
+    await client.mine({ blocks: 1 });
     const replacement = await order.get<{ status: string; hash: string; submittedHash: string }>(
       pendingPath,
     );

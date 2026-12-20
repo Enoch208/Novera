@@ -1,3 +1,4 @@
+import { fundingReader } from "./funding.ts";
 import type { IdentityPolicy } from "../identity/policy.ts";
 import { statementReader } from "../ledger/account.ts";
 import type { Snapshot as LedgerSnapshot } from "../ledger/sync.ts";
@@ -55,6 +56,7 @@ type Options = {
   read: ReadSnapshot;
   transport?: Transport;
   quantum?: bigint;
+  confirmations?: number;
   identity?: IdentityPolicy;
   ledger?: () => Promise<LedgerSnapshot>;
   path: string;
@@ -67,6 +69,7 @@ export function createCheckout({
   read,
   transport,
   quantum = 1n,
+  confirmations = 1,
   identity,
   ledger,
   path,
@@ -74,6 +77,9 @@ export function createCheckout({
 }: Options) {
   const chainId = metaEarthTestnetId;
   const client = transport && createPublicClient({ transport, cacheTime: 0 });
+  if (!Number.isSafeInteger(confirmations) || confirmations < 1)
+    throw new RangeError("Invalid confirmation depth.");
+  const verifyFunding = client && fundingReader(client, address, confirmations);
   const domain = permitDomain(chainId, address);
   if (identity && identity.contract !== address) throw new RangeError("Wrong ME ID deployment.");
   const store = openCheckoutStore(path, chainId, address, !!identity);
@@ -175,11 +181,12 @@ export function createCheckout({
 
   async function inspect(offer: Offer, buyer?: Address, buyerTag?: Hex) {
     const scope = merchant(offer);
-    const { timestamp, blockNumber, campaign } = await read(
+    const snapshot = await read(
       offer,
       buyer,
       identity && buyerTag ? { scope, buyerTag } : undefined,
     );
+    const { timestamp, blockNumber, campaign } = snapshot;
     if (!campaign) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     const { owner, endsAt, price, reward, pickupSeconds, holdSeconds, merchantScope } = campaign;
     const expected = hashCampaignTerms({
@@ -203,13 +210,16 @@ export function createCheckout({
     ) {
       throw new CheckoutError(503, "SETTLEMENT_MISMATCH");
     }
+    const fundingReceipt = verifyFunding
+      ? await verifyFunding(store.intent(offer.campaignId, offer.owner, "fund"), snapshot)
+      : null;
     const unavailable =
       campaign.closed || endsAt <= timestamp
         ? "CAMPAIGN_ENDED"
         : campaign.available < reward
           ? "BUDGET_EXHAUSTED"
           : null;
-    return { timestamp, blockNumber, campaign, unavailable };
+    return { timestamp, blockNumber, campaign, unavailable, fundingReceipt };
   }
 
   function share(code: string) {
@@ -252,11 +262,12 @@ export function createCheckout({
   async function resolve(code: string) {
     const { campaignId, referrer } = store.referral(code);
     const offer = store.campaign(campaignId);
-    const { blockNumber, campaign, unavailable } = await inspect(offer);
+    const { blockNumber, campaign, unavailable, fundingReceipt } = await inspect(offer);
     return {
       chainId,
       contract: address,
       mode: profile,
+      fundingReceipt,
       campaignId,
       item: offer.item,
       pickupNote: offer.pickupNote ?? null,
@@ -448,6 +459,11 @@ export function createCheckout({
       operation: intent.operation,
       id: intent.id,
       ...outcome,
+      requiredConfirmations: confirmations,
+      status:
+        outcome.status === "confirmed" && BigInt(outcome.confirmations) < BigInt(confirmations)
+          ? ("confirming" as const)
+          : outcome.status,
     };
   }
 
@@ -539,7 +555,7 @@ export function createCheckout({
   async function funding(wallet: Address, campaignId: Hex) {
     const offer = store.campaign(campaignId);
     if (offer.owner !== wallet) throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
-    const { blockNumber, campaign, unavailable } = await inspect(offer);
+    const { blockNumber, campaign, unavailable, fundingReceipt } = await inspect(offer);
     const { available, reserved, finalized, reclaimed, reward, closed } = campaign;
     if (reserved === undefined || finalized === undefined || reclaimed === undefined)
       throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
@@ -551,6 +567,7 @@ export function createCheckout({
     else if (available > 0n) actions.push(action(wallet, address, "reclaimAvailable", campaignId));
     return {
       ...offer,
+      fundingReceipt,
       blockNumber: String(blockNumber),
       closed,
       reason: unavailable,

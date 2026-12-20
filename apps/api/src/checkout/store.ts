@@ -338,7 +338,7 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         .prepare("SELECT * FROM intents WHERE scope=? AND id=? AND wallet=? AND operation=?")
         .get(scope, id, wallet, operation);
       if (!row) throw new CheckoutError(404, "INTENT_UNKNOWN");
-      return row as Intent;
+      return row as Intent & { fromBlock: string };
     },
     track(id: Hex, hash: Hex, trackingId: Hex) {
       db.prepare(

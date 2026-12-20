@@ -5,6 +5,7 @@ import { connect, head } from "../../scripts/me/network.ts";
 import { invariant, project, uniqueLogs, type Mined } from "./project.ts";
 import { ledgerStore } from "./store.ts";
 
+export const hubConfirmations = 2;
 const accounting = parseAbi([
   "function paymentEscrow() view returns (uint256)",
   "function rewardLiability() view returns (uint256)",
@@ -27,7 +28,14 @@ type Options = {
 };
 
 export async function reconcile(options: Options, mode: "sync" | "rebuild" | "compare" = "sync") {
-  const { pin, transport, path, checkpoint, confirmations = 2, expectedMode = 0 } = options;
+  const {
+    pin,
+    transport,
+    path,
+    checkpoint,
+    confirmations = hubConfirmations,
+    expectedMode = 0,
+  } = options;
   const { contract: address, codeHash, signer, deployment } = pin;
   const start = BigInt(pin.deploymentBlock);
   const client = connect(transport);

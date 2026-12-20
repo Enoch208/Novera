@@ -1,3 +1,4 @@
+import { hubConfirmations } from "../ledger/sync.ts";
 import { identityPolicy } from "../identity/policy.ts";
 import { hubBlockOne } from "../../scripts/me/network.ts";
 import { deploymentLedger, deploymentPin } from "../ledger/hub.ts";
@@ -47,6 +48,7 @@ export function configuredCheckout(webOrigin: string, env: NodeJS.ProcessEnv) {
     webOrigin,
     transport,
     quantum: evmUnitsPerUmec,
+    confirmations: hubConfirmations,
     ledger: deploymentLedger(pin, transport, policy),
     ...(profile === "meId" ? { identity: identityPolicy(address, tagKey) } : {}),
     path: fileURLToPath(new URL("../../checkout.sqlite", import.meta.url)),

@@ -76,7 +76,20 @@ await withAnvil(chainId, async (port) => {
     assert.deepEqual(retry.manifest, manifest);
     assert.equal(await client.getTransactionCount({ address: owner.address }), 3);
     await assert.rejects(run({ ...setup, signer: wallet() }, true), /SIGNER_CHANGED/);
+    let omitFunding = true;
+    const fundingTransport = http(url, {
+      retryCount: 0,
+      fetchFn: (input, init) => {
+        if (omitFunding && typeof init?.body === "string") {
+          const request = JSON.parse(init.body) as { method: string; id: number };
+          if (request.method === "eth_getLogs")
+            return Promise.resolve(Response.json({ jsonrpc: "2.0", id: request.id, result: [] }));
+        }
+        return fetch(input, init);
+      },
+    });
     const api = createCheckout({
+      transport: fundingTransport,
       address: manifest.contract,
       signer,
       path: setup.path,
@@ -84,6 +97,13 @@ await withAnvil(chainId, async (port) => {
       read: settlementReader(transport, manifest.contract, signer.address),
     });
     try {
+      const [first] = manifest.offers;
+      assert(first);
+      await assert.rejects(
+        api.enroll(wallet().address, "missing-funding", first.campaignId),
+        /FUNDING_UNVERIFIED/,
+      );
+      omitFunding = false;
       for (const offer of manifest.offers) {
         const link = await api.enroll(
           wallet().address,
@@ -91,6 +111,7 @@ await withAnvil(chainId, async (port) => {
           offer.campaignId,
         );
         const preview = await api.resolve(link.code);
+        assert.equal(preview.fundingReceipt?.transaction, offer.hash);
         assert.equal(preview.remainingSlots, "5");
         assert.equal(preview.termsHash, offer.termsHash);
         assert.equal(preview.holdSeconds, 60);

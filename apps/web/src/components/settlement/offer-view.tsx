@@ -57,7 +57,7 @@ export function OfferView({
             </p>
           </div>
           {!completed && (
-            <strong className="ml-auto shrink-0 font-mono font-medium tabular-nums">
+            <strong className="ml-auto max-w-[42%] shrink-0 text-right font-mono font-medium tabular-nums [overflow-wrap:anywhere]">
               {money(offer.price)}
             </strong>
           )}

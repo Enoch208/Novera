@@ -54,7 +54,9 @@ export function Outcome({
       </Badge>
       {merchant ? (
         <div>
-          <h2 className="font-display text-2xl font-medium">{result.campaign.item}</h2>
+          <h2 className="font-display text-2xl font-medium [overflow-wrap:anywhere]">
+            {result.campaign.item}
+          </h2>
           <p className="text-body mt-2 tabular-nums">
             {money(result.campaign.available)} available · {result.campaign.remainingSlots} rewards
             left
@@ -62,7 +64,9 @@ export function Outcome({
         </div>
       ) : (
         <div className="space-y-2">
-          <h2 className="font-display text-2xl font-medium">{money(result.order.price)} paid</h2>
+          <h2 className="font-display text-2xl font-medium [overflow-wrap:anywhere]">
+            {money(result.order.price)} paid
+          </h2>
           {result.order.status === "paid" ? (
             <>
               <p>Collect by {when(result.order.payment.pickupBy)}.</p>

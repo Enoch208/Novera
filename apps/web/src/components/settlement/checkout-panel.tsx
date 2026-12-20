@@ -1,4 +1,5 @@
 "use client";
+import { useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CopyField } from "@/components/ui/copy-field";
@@ -21,9 +22,26 @@ export function CheckoutPanel({
   const { issue, message, consent, agree, context, busy, saved, result, ready, needsConsent } =
     flow;
   const merchant = kind === "fund";
-  if (result) return <Outcome result={result} origin={app.origin} />;
-  if (!available && !saved) return null;
+  const panel = useRef<HTMLElement>(null);
   const review = saved ? undefined : context?.review;
+  const stage = result?.type ?? (saved ? "saved" : review ? "review" : "start");
+  useLayoutEffect(() => {
+    const node = panel.current;
+    if (!node || stage === "start") return;
+    node.focus({ preventScroll: true });
+    if (stage === "review") {
+      node.scrollIntoView({ block: "nearest", behavior: "instant" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [stage]);
+  if (result)
+    return (
+      <section ref={panel} tabIndex={-1} className="outline-none">
+        <Outcome result={result} origin={app.origin} />
+      </section>
+    );
+  if (!available && !saved) return null;
   const label =
     issue === "WRONG_CHAIN"
       ? "Switch to ME Hub"
@@ -37,15 +55,24 @@ export function CheckoutPanel({
               ? "Get my link"
               : "Check eligibility";
   return (
-    <section className="space-y-4">
+    <section ref={panel} tabIndex={-1} className="scroll-mt-24 scroll-mb-6 space-y-4 outline-none">
       {saved ? (
         <div className="space-y-2" role="status">
-          <Badge dot tone="amber">
-            {merchant ? "Funding" : "Payment"} awaiting confirmation
+          <Badge dot tone={saved.confirmed ? "ink" : "amber"}>
+            {saved.confirmed
+              ? merchant
+                ? "Previous offer"
+                : "Previous order"
+              : (merchant ? "Funding" : "Payment") + " awaiting confirmation"}
           </Badge>
           <p className="text-body text-sm">
-            Check the original transaction with wallet {short(saved.wallet)}. Don’t send another{" "}
-            {merchant ? "deposit" : "payment"} while the result is unknown.
+            {saved.confirmed
+              ? "Reconnect " + short(saved.wallet) + " to view the latest receipt."
+              : "Check the original transaction with wallet " +
+                short(saved.wallet) +
+                ". Don’t send another " +
+                (merchant ? "deposit" : "payment") +
+                " while the result is unknown."}
           </p>
           {saved.hash && (
             <CopyField
@@ -64,14 +91,16 @@ export function CheckoutPanel({
             <span className="font-mono text-sm">{short(review.preview.transaction.from)}</span>
           </div>
           <dl className="bg-soft divide-line divide-y rounded-xl px-4 text-sm">
-            {[
-              [merchant ? "Reward deposit" : "Order price", review.preview.transaction.value],
-              ["Estimated gas reserve", review.preview.feeReserveEvm],
-              ["Required balance", review.preview.requiredBalanceEvm],
-            ].map(([key, value]) => (
+            {(
+              [
+                [merchant ? "Reward deposit" : "Order price", review.preview.transaction.value],
+                ["Estimated gas reserve", review.preview.feeReserveEvm],
+                ["Required balance", review.preview.requiredBalanceEvm],
+              ] as const
+            ).map(([key, value]) => (
               <div key={key} className="flex flex-wrap justify-between gap-1 py-3">
                 <dt>{key}</dt>
-                <dd className="font-mono tabular-nums">{money(value ?? "0")}</dd>
+                <dd className="font-mono tabular-nums">{money(value)}</dd>
               </div>
             ))}
           </dl>

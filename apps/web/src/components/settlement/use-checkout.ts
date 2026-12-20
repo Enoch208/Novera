@@ -47,7 +47,9 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
   const generation = useRef(0);
   const retryKey = useRef("");
   const saved =
-    ready && app && !result && intent?.kind !== "enroll" ? (pending ?? resumeAttempt(key)) : null;
+    ready && app && !result && intent?.kind !== "enroll"
+      ? (pending ?? (context ? null : resumeAttempt(key)))
+      : null;
   const needsConsent = app?.mode === "meId" && !saved;
   const me = app?.mode === "meId";
 
@@ -123,7 +125,11 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
       const confirmed = await reconcile(app, record, session, code);
       if (!valid()) return;
       if (confirmed) {
-        if (confirmed.type === "funded") clearAttempt(key);
+        const hash =
+          confirmed.type === "funded"
+            ? confirmed.campaign.fundingReceipt.transaction
+            : confirmed.order.payment.transaction;
+        saveAttempt(key, { ...record, hash, confirmed: true });
         setPending(null);
         setResult(confirmed);
         return;
@@ -221,6 +227,7 @@ export function useCheckout(app: Deployment | null, intent: Intent | null) {
     });
   }
   function reset() {
+    if (result?.type === "funded" || saved?.confirmed) clearAttempt(key);
     generation.current++;
     guard.current = false;
     setContext(undefined);

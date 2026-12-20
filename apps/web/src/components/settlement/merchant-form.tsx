@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { PageLink, ProductPage } from "@/components/product/page";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -24,8 +24,8 @@ const initial = {
   holdSeconds: 60,
 };
 const fields = [
-  ["price", "Price (units)"],
-  ["reward", "Reward (units)"],
+  ["price", "Price (umec)"],
+  ["reward", "Reward (umec)"],
   ["slots", "Number of rewards"],
   ["hours", "Offer duration (hours)"],
   ["pickupMinutes", "Pickup window (minutes)"],
@@ -45,6 +45,9 @@ export function MerchantForm({ app }: { app: Deployment | null }) {
   const flow = useCheckout(app, draft ? { kind: "fund", draft } : null);
   const recovering = !!flow.saved || !!flow.result;
   const active = !!review || recovering;
+  useLayoutEffect(() => {
+    if (review) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [review]);
   return (
     <ProductPage
       title={
@@ -64,7 +67,7 @@ export function MerchantForm({ app }: { app: Deployment | null }) {
       }
       actions={<PageLink href={routes.replay}>Watch a sale</PageLink>}
     >
-      <Card className="max-w-3xl">
+      <Card className="max-w-3xl space-y-4">
         <form
           hidden={active}
           onSubmit={(event) => {
@@ -97,7 +100,7 @@ export function MerchantForm({ app }: { app: Deployment | null }) {
             </Field>
             <div className="grid gap-4 sm:grid-cols-3">
               {fields.map(([key, label]) => (
-                <Field label={label.replace("(units)", "(umec)")} key={key}>
+                <Field label={label} key={key}>
                   <Input
                     type="number"
                     min="1"
@@ -119,8 +122,22 @@ export function MerchantForm({ app }: { app: Deployment | null }) {
           </div>
         </form>
         {recovering && app && <CheckoutPanel flow={flow} app={app} kind="fund" />}
+        {(flow.result?.type === "funded" || flow.saved?.confirmed) && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!!flow.busy}
+            onClick={() => {
+              flow.reset();
+              setReview(null);
+              window.scrollTo({ top: 0, behavior: "instant" });
+            }}
+          >
+            Create another offer
+          </Button>
+        )}
         {review && !recovering && (
-          <div className="space-y-4 break-words">
+          <div className="space-y-4 [overflow-wrap:anywhere]">
             <h2 className="text-xl font-medium">{review.item}</h2>
             <p>{review.pickup}</p>
             <p>

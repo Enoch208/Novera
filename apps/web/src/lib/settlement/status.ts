@@ -10,6 +10,7 @@ export const attempt = z.object({
   wallet: walletAddress,
   contract: walletAddress,
   hash: hash.optional(),
+  confirmed: z.literal(true).optional(),
   value: amount,
   deadline: amount,
 });

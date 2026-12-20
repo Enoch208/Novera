@@ -6,7 +6,15 @@ import { verify } from "./proof.ts";
 try {
   const evidence = JSON.parse(await readFile(new URL("./testnet.json", import.meta.url), "utf8"));
   const result = await verify(evidence, hubTransport(), hubBlockOne);
-  console.log(JSON.stringify(result, null, 2));
+  const { receipts, ...summary } = result;
+  console.table(
+    receipts.map((r) => ({
+      order: r.status,
+      events: r.timeline.length,
+      withdrawals: r.credits.filter((c) => c.withdrawn).length,
+    })),
+  );
+  console.log(JSON.stringify(summary, null, 2));
 } catch (error) {
   if (error instanceof SettlementFailure) {
     console.error(error.message);

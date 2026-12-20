@@ -187,6 +187,7 @@ export async function run(setup: Setup, broadcast: boolean) {
           owner: owner.address,
           signer: signer.address,
           codeHash: keccak256(code),
+          creationHash: keccak256(data),
           deployment: deployment.transactionHash,
           deploymentBlock: String(deployment.blockNumber),
           deploymentGas: String(deployment.gasUsed),

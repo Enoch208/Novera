@@ -11,6 +11,7 @@ import {
   orderPermitData,
   permitDomain,
   policyVersion,
+  publicReceiptV1,
   walletBuyerTag,
   walletMerchantScope,
   type CampaignInput,
@@ -304,7 +305,86 @@ export function createCheckout({
   async function order(wallet: Address, orderId: Hex) {
     const expected = store.purchase(orderId, wallet);
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
-    return orderView(client, address, wallet, expected, await read());
+    const view = await orderView(client, address, wallet, expected, await read());
+    const readyAt = "payment" in view ? store.ready(orderId, view.payment.transaction) : null;
+    return { ...view, readyAt };
+  }
+
+  function markReady(wallet: Address, key: string, orderId: Hex) {
+    return store.once({ wallet, key, operation: "ready", input: orderId }, async () => {
+      if (store.purchase(orderId, wallet).seller !== wallet)
+        throw new CheckoutError(403, "SELLER_ONLY");
+      const view = await order(wallet, orderId);
+      if (
+        !("payment" in view) ||
+        view.status !== "paid" ||
+        BigInt(view.timestamp) >= BigInt(view.payment.pickupBy)
+      )
+        throw new CheckoutError(409, "PICKUP_NOT_OPEN");
+      return () => store.markReady(orderId, view.payment.transaction, view.timestamp);
+    });
+  }
+
+  function publish(wallet: Address, key: string, orderId: Hex) {
+    return store.once({ wallet, key, operation: "publish", input: orderId }, async () => {
+      if (store.purchase(orderId, wallet).wallet !== wallet)
+        throw new CheckoutError(403, "BUYER_ONLY");
+      const view = await order(wallet, orderId);
+      if (!("payment" in view) || !view.resolution)
+        throw new CheckoutError(409, "ORDER_NOT_RESOLVED");
+      const resolution = view.resolution.transaction;
+      return () =>
+        store.publish(
+          orderId,
+          randomBytes(24).toString("base64url"),
+          view.payment.transaction,
+          resolution,
+        );
+    });
+  }
+
+  function revoke(wallet: Address, key: string, orderId: Hex) {
+    return store.once({ wallet, key, operation: "revoke", input: orderId }, async () => {
+      if (store.purchase(orderId, wallet).wallet !== wallet)
+        throw new CheckoutError(403, "BUYER_ONLY");
+      return () => store.revoke(orderId);
+    });
+  }
+
+  async function proof(publicId: string) {
+    const record = store.published(publicId);
+    if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    const view = await order(record.buyer, record.purchase);
+    if (
+      !("payment" in view) ||
+      view.payment.transaction !== record.payment ||
+      view.resolution?.transaction !== record.resolution
+    )
+      throw new CheckoutError(404, "PROOF_UNKNOWN");
+    const refs = [
+      view.payment,
+      view.pickup,
+      view.resolution,
+      ...view.credits.flatMap((c) => [c.issued, c.withdrawn]),
+    ];
+    const times = new Map<bigint, bigint>();
+    await Promise.all(
+      [...new Set(refs.filter((r) => r !== null).map((r) => BigInt(r.block)))].map(
+        async (blockNumber) => {
+          const block = await client.getBlock({ blockNumber });
+          if (
+            refs.some(
+              (r) =>
+                r && BigInt(r.block) === blockNumber && !block.transactions.includes(r.transaction),
+            )
+          )
+            throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+          times.set(blockNumber, block.timestamp);
+        },
+      ),
+    );
+    store.published(publicId);
+    return publicReceiptV1(view, times);
   }
 
   async function funding(wallet: Address, campaignId: Hex) {
@@ -335,5 +415,19 @@ export function createCheckout({
     };
   }
 
-  return { prepare, enroll, resolve, quote, track, tracked, order, funding, close: store.close };
+  return {
+    prepare,
+    enroll,
+    resolve,
+    quote,
+    track,
+    tracked,
+    order,
+    funding,
+    markReady,
+    publish,
+    revoke,
+    proof,
+    close: store.close,
+  };
 }

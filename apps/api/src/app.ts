@@ -1,3 +1,4 @@
+import { judgeRoutes } from "./routes/judge.ts";
 import { eligibilityRoutes } from "./routes/eligibility.ts";
 import type { Lookup } from "./identity/hub.ts";
 import type { HttpBindings } from "@hono/node-server";
@@ -15,6 +16,7 @@ export function createApi(
   const auth = createWalletAuth(webOrigin);
   const app = new Hono<{ Bindings: HttpBindings }>();
   app.get("/api/health", (c) => c.json({ status: "ok" }));
+  app.route("/", judgeRoutes());
   app.route("/", createAuthRoutes(webOrigin, auth));
   app.route("/", eligibilityRoutes(webOrigin, auth, lookup));
   app.route("/", createCheckoutRoutes(webOrigin, auth, checkout));

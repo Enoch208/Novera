@@ -60,6 +60,14 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       PRIMARY KEY(scope,trackingId), UNIQUE(scope,intent,hash),
       FOREIGN KEY(scope,intent) REFERENCES intents(scope,id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS pickup_ready (
+      scope TEXT, purchase TEXT, payment TEXT NOT NULL, readyAt TEXT NOT NULL,
+      PRIMARY KEY(scope,purchase),FOREIGN KEY(scope,purchase) REFERENCES quotes(scope,id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS public_receipts (
+      scope TEXT, purchase TEXT, publicId TEXT NOT NULL, payment TEXT NOT NULL, resolution TEXT NOT NULL,
+      PRIMARY KEY(scope,purchase),UNIQUE(scope,publicId),FOREIGN KEY(scope,purchase) REFERENCES quotes(scope,id)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS requests (
       scope TEXT, wallet TEXT, request_key TEXT, fingerprint TEXT NOT NULL, result TEXT NOT NULL,
       PRIMARY KEY(scope, wallet, request_key)
@@ -131,6 +139,46 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
     once,
     campaign,
     referral,
+    ready(id: Hex, payment: Hex) {
+      const row = db
+        .prepare("SELECT readyAt FROM pickup_ready WHERE scope=? AND purchase=? AND payment=?")
+        .get(scope, id, payment);
+      return row ? String(row.readyAt) : null;
+    },
+    markReady(id: Hex, payment: Hex, readyAt: string) {
+      const row = db
+        .prepare(
+          `INSERT INTO pickup_ready VALUES(?,?,?,?) ON CONFLICT(scope,purchase)
+        DO UPDATE SET readyAt=CASE WHEN payment=excluded.payment THEN readyAt ELSE excluded.readyAt END,
+        payment=excluded.payment RETURNING readyAt`,
+        )
+        .get(scope, id, payment, readyAt);
+      return { readyAt: String(row!.readyAt) };
+    },
+    publish(id: Hex, publicId: string, payment: Hex, resolution: Hex) {
+      const row = db
+        .prepare(
+          `INSERT INTO public_receipts VALUES(?,?,?,?,?) ON CONFLICT(scope,purchase)
+        DO UPDATE SET publicId=CASE WHEN payment=excluded.payment AND resolution=excluded.resolution THEN publicId ELSE excluded.publicId END,
+        payment=excluded.payment,resolution=excluded.resolution RETURNING publicId`,
+        )
+        .get(scope, id, publicId, payment, resolution);
+      return { publicId: String(row!.publicId) };
+    },
+    revoke(id: Hex) {
+      db.prepare("DELETE FROM public_receipts WHERE scope=? AND purchase=?").run(scope, id);
+      return { published: false };
+    },
+    published(publicId: string) {
+      const row = db
+        .prepare(
+          `SELECT r.purchase,q.buyer,r.payment,r.resolution FROM public_receipts r
+        JOIN quotes q ON q.scope=r.scope AND q.id=r.purchase WHERE r.scope=? AND publicId=?`,
+        )
+        .get(scope, publicId);
+      if (!row) throw new CheckoutError(404, "PROOF_UNKNOWN");
+      return row as { purchase: Hex; buyer: Address; payment: Hex; resolution: Hex };
+    },
     saveIntent(i: Intent, blockNumber: bigint) {
       db.prepare("INSERT INTO intents VALUES(?,?,?,?,?,?,?,?,?)").run(
         scope,

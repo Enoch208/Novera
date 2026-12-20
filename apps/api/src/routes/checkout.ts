@@ -75,6 +75,24 @@ export function createCheckoutRoutes(
     const input = transactionInput.parse(await c.req.json());
     return c.json(await c.var.checkout.track(c.var.wallet, c.var.key, input));
   });
+  for (const [suffix, method] of [
+    ["ready", "markReady"],
+    ["proof", "publish"],
+    ["proof/revoke", "revoke"],
+  ] as const) {
+    app.post("/api/orders/:id/" + suffix, ...writes, async (c) => {
+      const orderId = campaignIdInput.parse(c.req.param("id"));
+      z.strictObject({}).parse(await c.req.json());
+      return c.json(await c.var.checkout[method](c.var.wallet, c.var.key, orderId));
+    });
+  }
+  app.get("/proof/:publicId", limitAttempts(60), async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex, nofollow");
+    c.header("Referrer-Policy", "no-referrer");
+    if (!checkout) return c.json({ error: "CHECKOUT_UNAVAILABLE" }, 503);
+    return c.json(await checkout.proof(referralCode.parse(c.req.param("publicId"))));
+  });
   const reads = [limitAttempts(180), authorize] as const;
   app.get("/api/transactions/:id", ...reads, async (c) => {
     return c.json(

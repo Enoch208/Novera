@@ -3,6 +3,7 @@ import {
   evmUnitsPerUmec as unit,
   hashCampaignTerms,
   orderReceipt,
+  publicReceiptV1,
   settlementEvents,
   walletMerchantScope,
 } from "@novera/protocol";
@@ -55,6 +56,7 @@ export function manifest(funding: Funding, sale: Sale) {
     unit: denom,
     evmUnitsPerUmec: String(unit),
     abiHash,
+    creationHash: funding.creationHash,
     runId: kept,
     contract,
     codeHash,
@@ -84,7 +86,12 @@ export function manifest(funding: Funding, sale: Sale) {
 }
 type Proof = ReturnType<typeof manifest>;
 
-export async function verify(proof: Proof, transport: Transport, checkpoint?: Hex) {
+export async function verify(
+  proof: Proof,
+  transport: Transport,
+  checkpoint?: Hex,
+  compiled = true,
+) {
   const {
     contract: address,
     owner,
@@ -131,7 +138,7 @@ export async function verify(proof: Proof, transport: Transport, checkpoint?: He
   check(address === getContractAddress({ from: owner, nonce: 0n }), "WRONG_DEPLOYMENT");
   const client = connect(transport);
   const tip = await head(client, checkpoint);
-  const initial = await creation(signer);
+  if (compiled) check(keccak256(await creation(signer)) === proof.creationHash, "WRONG_BYTECODE");
   const sequence: [string, Address, string, bigint, Address?][] = [
     ["deploy", owner, "deploy", 0n],
     ["fundA", owner, "createCampaign", 10n],
@@ -186,7 +193,7 @@ export async function verify(proof: Proof, transport: Transport, checkpoint?: He
             !tx.to &&
               receipt.contractAddress &&
               isAddressEqual(receipt.contractAddress, address) &&
-              tx.input === initial,
+              keccak256(tx.input) === proof.creationHash,
             "WRONG_DEPLOYMENT",
           );
         } else {
@@ -284,6 +291,16 @@ export async function verify(proof: Proof, transport: Transport, checkpoint?: He
       "WRONG_DEADLINE",
     );
   }
+  const [authority, mode] = await Promise.all([
+    client.readContract({
+      address,
+      abi: checkoutAbi,
+      functionName: "PERMIT_SIGNER",
+      blockNumber: previous,
+    }),
+    client.readContract({ address, abi: checkoutAbi, functionName: "MODE", blockNumber: previous }),
+  ]);
+  check(authority === signer && mode === 0, "WRONG_AUTHORITY");
   const start = BigInt(transactions[0]!.block) - 1n;
   const end = previous;
   const at = { address, blockNumber: end };
@@ -342,6 +359,7 @@ export async function verify(proof: Proof, transport: Transport, checkpoint?: He
     endBlock: String(end),
     availableUmec: available,
     orders: [refund.status, sale.status],
+    receipts: [publicReceiptV1(refund, blocks), publicReceiptV1(sale, blocks)],
     withdrawalsUmec: expected.withdrawals,
     gasDebits: fees.map(String),
     heldUmec: String(held / unit),

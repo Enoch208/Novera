@@ -231,7 +231,12 @@ await withAnvil(chain.id, async (port) => {
     await track(order, "pay", first.permit.orderId, payment.transactionHash);
     await other.get(firstPath, 404);
     assert.equal((await merchant.get<Budget>(campaignPath)).reserved, "2");
+    await order(firstPath + "/ready", "wrong-ready", {}, 403);
+    await order(firstPath + "/proof", "premature", {}, 409);
+    const prepared = await merchant<{ readyAt: string }>(firstPath + "/ready", "mark-ready", {});
+    assert.deepEqual(await merchant(firstPath + "/ready", "mark-again", {}), prepared);
     const active = await order.get<Order>(firstPath);
+    assert.equal(active.readyAt, prepared.readyAt);
     assert.deepEqual(
       active.actions.map((a) => a.method),
       ["confirmPickup", "cancel"],
@@ -257,7 +262,44 @@ await withAnvil(chain.id, async (port) => {
     assert.deepEqual((await order.get<Order>(firstPath)).actions, []);
     await execute(merchant, owner, firstPath, "refund");
     assert.equal((await merchant.get<Budget>(campaignPath)).available, "10");
-    await execute(order, buyer, firstPath, "withdraw");
+    await merchant(firstPath + "/ready", "late-ready", {}, 409);
+    await merchant(firstPath + "/proof", "not-buyer", {}, 403);
+    const shared = await order<{ publicId: string }>(firstPath + "/proof", "share-proof", {});
+    assert.deepEqual(await order(firstPath + "/proof", "share-again", {}), shared);
+    const permalink = base + "/proof/" + shared.publicId;
+    const publicRead = async () => {
+      const response = await fetch(permalink);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      const body = await response.text();
+      for (const value of [
+        buyer.address,
+        owner.address,
+        referrer.address,
+        first.permit.orderId,
+        first.permit.linkCommitment,
+        a.code,
+        "pickupNote",
+        "nonce",
+        "actions",
+      ])
+        assert(!body.includes(value));
+      return JSON.parse(body);
+    };
+    assert.equal((await publicRead()).credits[0].withdrawn, null);
+    const refundPaid = await execute(order, buyer, firstPath, "withdraw");
+    const proof = await publicRead();
+    assert.equal(proof.credits[0].withdrawn, refundPaid.transactionHash);
+    assert.equal(proof.status, "refunded");
+    assert.deepEqual(
+      proof.timeline.map((e: { name: string }) => e.name),
+      ["OrderPaid", "PickupConfirmed", "CreditIssued", "OrderResolved", "Withdrawal"],
+    );
+    await recommend(firstPath + "/proof/revoke", "unauthorized", {}, 403);
+    await order(firstPath + "/proof/revoke", "remove-proof", {});
+    assert.equal((await fetch(permalink)).status, 404);
+    await order(firstPath + "/proof", "share-proof", {});
+    assert.equal((await fetch(permalink)).status, 404);
     assert.deepEqual((await order.get<Order>(firstPath)).actions, []);
     const second = await order<Quote>("orders/quote", "quote-second", b);
     assert.equal(second.permit.referrer, alternative.address);

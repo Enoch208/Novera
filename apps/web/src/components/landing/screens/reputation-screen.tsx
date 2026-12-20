@@ -4,32 +4,30 @@ import { AppFrame } from "./app-frame";
 import { exampleToken } from "./example-data";
 
 const stats = [
-  { label: "Settled sales", value: "2" },
-  { label: "Merchants", value: "2" },
-  { label: "Settled commission", value: `7.50 ${exampleToken}` },
-  { label: "Refunded", value: "0" },
+  { label: "Kept orders", value: "1" },
+  { label: "Refunds", value: "1" },
+  { label: "Rewards paid", value: "2 " + exampleToken },
+  { label: "Budget remaining", value: "18" },
 ] as const;
-
 const receipts = [
-  { product: "Shader Starter Pack", merchant: "Lumen Labs", amount: "+5.00", settled: true },
-  { product: "Notion Ops Templates", merchant: "Northwind Kits", amount: "+2.50", settled: true },
-  { product: "Mobile UI Kit", merchant: "Pixel Foundry", amount: "+1.20", settled: false },
-] as const;
-
+  { product: "Buyer refund", merchant: "Offer A · Ada", amount: "+20", settled: true },
+  { product: "Shop proceeds", merchant: "Offer B · Campus Kitchen", amount: "+20", settled: true },
+  { product: "Referral reward", merchant: "Offer B · Tobi", amount: "+2", settled: true },
+];
 export function ReputationScreen() {
   return (
-    <AppFrame active="reputation" title="Distributor profile">
+    <AppFrame active="reputation" title="Sale receipts">
       <div className="flex h-[480px] flex-col gap-3">
         <div className="bg-surface border-hairline flex items-center gap-4 rounded-xl border p-4">
           <span className="bg-lilac text-ink flex size-12 items-center justify-center rounded-xl text-[18px] font-semibold">
-            D
+            C
           </span>
           <div className="flex-1">
-            <p className="text-[15px] font-medium">Dana</p>
-            <p className="text-subtle text-[11px]">Shares dev tools and design templates</p>
+            <p className="text-[15px] font-medium">Campus Kitchen</p>
+            <p className="text-subtle text-[11px]">Two recommendations · One buyer wallet</p>
           </div>
           <span className="bg-pill text-ink rounded-full px-3 py-1.5 text-[11px] font-medium">
-            Invite to a campaign
+            Local testnet
           </span>
         </div>
         <div className="grid grid-cols-4 gap-3">
@@ -41,7 +39,7 @@ export function ReputationScreen() {
           ))}
         </div>
         <div className="bg-surface border-hairline flex-1 rounded-xl border p-4">
-          <p className="text-[12px] font-medium">Receipts behind this profile</p>
+          <p className="text-[12px] font-medium">Withdrawals</p>
           <ul className="mt-3 flex flex-col">
             {receipts.map((receipt) => (
               <li
@@ -60,14 +58,14 @@ export function ReputationScreen() {
                     size={12}
                     aria-hidden="true"
                   />
-                  {receipt.settled ? "Finalized" : "Pending, not counted yet"}
+                  {receipt.settled ? "Withdrawn" : "Pending, not counted yet"}
                 </span>
                 <span className="w-14 text-right font-mono">{receipt.amount}</span>
               </li>
             ))}
           </ul>
           <p className="text-subtle mt-3 text-[10px]">
-            Only finalized and non-refunded sales count toward public performance.
+            The buyer, seller and referrer each withdrew their own credit. Gas is separate.
           </p>
         </div>
       </div>

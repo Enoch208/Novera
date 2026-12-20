@@ -6,9 +6,9 @@ const pages: Record<string, { title: string; paragraphs: string[] }> = {
   "how-it-works": {
     title: "How Novera works",
     paragraphs: [
-      "A merchant publishes a product and puts a separate token budget behind its referral rewards. Distributors create links with immutable ancestry. A buyer sees the price, policy and eligible paid path before signing a purchase.",
-      "A purchase reserves its rewards during a hold. A merchant can refund in full before the hold ends. After the hold, anyone can finalize the sale. Merchants claim proceeds and distributors claim rewards independently.",
-      "The purchase snapshots its policy. New terms apply only to future purchases after at least 24 hours’ notice. Public receipts let you inspect the settlement evidence.",
+      "A shop sets a pickup price and funds a fixed reward separately. Two people can recommend the same lunch. A wallet qualifies for one first kept referral across the shop’s offers.",
+      "Paying through a link reserves the reward. The buyer can cancel before pickup. If pickup expires, anyone can release the refund. Only the buyer can confirm pickup.",
+      "During the return window the shop can refund in full. A refund releases the reservation. After the window anyone can finalize a kept order. The seller and one referrer withdraw separately.",
     ],
   },
   trust: {
@@ -22,7 +22,7 @@ const pages: Record<string, { title: string; paragraphs: string[] }> = {
   pricing: {
     title: "Testnet pricing",
     paragraphs: [
-      "Novera is currently a testnet product. MON pays network fees. SDUSD and all other displayed demo settlement tokens have no cash value.",
+      "The pickup pilot uses local test units with no cash value. Five rewards of 2 require a deposit of 10. Network gas is separate.",
       "Merchants choose the reward budget and terms for each campaign. A buyer sees the full token price before signing. Rewards are funded separately from the buyer’s payment.",
       "There is no enabled paid subscription checkout or published production fee schedule.",
     ],
@@ -94,7 +94,7 @@ export function InformationPage({ section }: { section: string }) {
           </p>
         ))}
         <div className="flex flex-wrap gap-2 pt-3">
-          <PageLink href="/explore">Browse campaigns</PageLink>
+          <PageLink href="/judge">Watch a sale</PageLink>
           <PageLink href="/developers/contracts">Inspect contracts</PageLink>
           <PageLink href="/status">Service status</PageLink>
         </div>

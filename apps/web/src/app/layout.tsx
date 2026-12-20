@@ -9,9 +9,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  title: "Novera · Referral marketplace",
+  title: "Novera · First-sale rewards",
   description:
-    "Create a referral campaign, share products, and track rewards from checkout to payout.",
+    "Set a reward for a first sale. Follow the order from pickup to payout, even when two people recommend the same shop.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

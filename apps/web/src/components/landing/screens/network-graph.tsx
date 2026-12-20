@@ -1,26 +1,15 @@
 const nodes = [
-  { id: "m", label: "Lumen Labs", x: 56, y: 200, kind: "merchant" },
-  { id: "a", label: "Ada", x: 170, y: 200, kind: "paid" },
-  { id: "b", label: "Ben", x: 284, y: 200, kind: "paid" },
-  { id: "c", label: "Chi", x: 398, y: 130, kind: "paid" },
-  { id: "d", label: "Dana", x: 512, y: 130, kind: "paid" },
-  { id: "e", label: "Buyer", x: 626, y: 130, kind: "buyer" },
-  { id: "f", label: "Fay", x: 398, y: 280, kind: "branch" },
-  { id: "g", label: "Gus", x: 512, y: 280, kind: "branch" },
-  { id: "h", label: "Hana", x: 512, y: 360, kind: "branch" },
+  { id: "shop", label: "Shop", x: 84, y: 200, kind: "merchant" },
+  { id: "a", label: "Ada", x: 325, y: 90, kind: "branch" },
+  { id: "b", label: "Tobi", x: 325, y: 310, kind: "paid" },
+  { id: "buyer", label: "Buyer", x: 596, y: 200, kind: "buyer" },
 ] as const;
-
 const edges = [
-  ["m", "a", "paid"],
-  ["a", "b", "paid"],
-  ["b", "c", "paid"],
-  ["c", "d", "paid"],
-  ["d", "e", "buy"],
-  ["b", "f", "branch"],
-  ["f", "g", "branch"],
-  ["f", "h", "branch"],
+  ["shop", "a", "branch"],
+  ["a", "buyer", "branch"],
+  ["shop", "b", "paid"],
+  ["b", "buyer", "buy"],
 ] as const;
-
 const at = (id: string) => nodes.find((node) => node.id === id) ?? nodes[0];
 
 const nodeStyle = {
@@ -42,7 +31,7 @@ export function NetworkGraph() {
       viewBox="0 0 682 400"
       className="size-full"
       role="img"
-      aria-label="Example distribution graph"
+      aria-label="Campus Kitchen to the same buyer via Ada and Tobi. Ada’s order was refunded. Tobi earned 2."
     >
       {edges.map(([from, to, kind]) => {
         const a = at(from);
@@ -67,7 +56,7 @@ export function NetworkGraph() {
             <circle
               cx={node.x}
               cy={node.y}
-              r={22}
+              r={32}
               fill={style.fill}
               stroke={style.ring}
               strokeWidth={1.5}

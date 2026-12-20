@@ -12,7 +12,7 @@ import {
   Wallet01Icon,
   ApiIcon,
 } from "@hugeicons/core-free-icons";
-import { anchor, routes, sections } from "@/lib/routes";
+import { routes, sections } from "@/lib/routes";
 import { FeatureBlock, type Feature } from "./feature-block";
 import { StackedCards } from "./stacked-cards";
 import { MarketplaceScreen } from "./screens/marketplace-screen";
@@ -23,53 +23,53 @@ import { StudioScreen } from "./screens/studio-screen";
 const features: Feature[] = [
   {
     id: sections.marketplace,
-    title: "Campaign Marketplace",
-    body: "Merchants publish funded offers with public terms. Distributors browse by category, reward and settlement hold, then join in one step. Cards show what is funded, never invented traction.",
+    title: "One lunch, two offers",
+    body: "Campus Kitchen sells jollof and grilled chicken for 20 test units. Each offer funds five rewards of 2. Only one kept order per wallet earns a reward across the shop.",
     chips: [
-      { label: "Funded offers", icon: Coins01Icon },
-      { label: "Public terms", icon: CheckListIcon },
-      { label: "Category search", icon: Search01Icon },
+      { label: "Fixed price", icon: Coins01Icon },
+      { label: "Pickup terms", icon: CheckListIcon },
+      { label: "Five rewards", icon: Search01Icon },
     ],
-    cta: { label: "Explore campaigns", href: routes.explore },
+    cta: { label: "Create an offer", href: routes.offer },
     tone: "lilac",
     screen: <MarketplaceScreen />,
   },
   {
     id: sections.network,
-    title: "Distribution Graph",
-    body: "Every share creates a node with a fixed parent. Products branch through people, and the exact paid path of every sale stays open to inspect.",
+    title: "Who earns the reward?",
+    body: "Ada and Tobi share the same lunch. A buyer pays through Ada’s link first. That payment holds the reward until a refund or a kept order decides the outcome.",
     chips: [
-      { label: "Branching links", icon: GitBranchIcon },
-      { label: "QR share kit", icon: QrCodeIcon },
-      { label: "Network Explorer", icon: HierarchyIcon },
+      { label: "Two links", icon: GitBranchIcon },
+      { label: "One wallet", icon: QrCodeIcon },
+      { label: "One reward", icon: HierarchyIcon },
     ],
-    cta: { label: "Start sharing", href: routes.startSharing },
+    cta: { label: "Watch a sale", href: routes.replay },
     tone: "sky",
     screen: <NetworkScreen />,
   },
   {
     id: sections.settlement,
-    title: "Programmable Settlement",
-    body: "Set the rate, the cap and the weight of each level. Every sale reserves its reward from escrow, settles after a hold, and pays each eligible contributor to the last unit.",
+    title: "Pickup and returns",
+    body: "Only the buyer confirms pickup. The shop can refund during the next 60 seconds in this demo. After that, anyone can finalize the order.",
     chips: [
-      { label: "Commission Studio", icon: SlidersHorizontalIcon },
-      { label: "Settlement hold", icon: Clock01Icon },
-      { label: "Pull claims", icon: Wallet01Icon },
+      { label: "Buyer confirmation", icon: SlidersHorizontalIcon },
+      { label: "Return window", icon: Clock01Icon },
+      { label: "Full refund", icon: Wallet01Icon },
     ],
-    cta: { label: "Launch a campaign", href: routes.launch },
+    cta: { label: "Review the terms", href: routes.howItWorks },
     tone: "lime",
     screen: <StudioScreen />,
   },
   {
     id: sections.reputation,
-    title: "Portable Reputation",
-    body: "Finalized, non-refunded sales roll up into a profile that travels across merchants. The same receipts are open to any app through a public read API.",
+    title: "Follow the money",
+    body: "The buyer gets 20 back on the first order. The second order is kept. The shop withdraws 20, Tobi withdraws 2 and the receipt shows each payment.",
     chips: [
-      { label: "Cross-merchant profile", icon: UserStar01Icon },
-      { label: "Public read API", icon: ApiIcon },
-      { label: "Open receipts", icon: SourceCodeIcon },
+      { label: "One referrer", icon: UserStar01Icon },
+      { label: "Separate credits", icon: ApiIcon },
+      { label: "Withdrawals", icon: SourceCodeIcon },
     ],
-    cta: { label: "See how it counts", href: anchor(sections.howItWorks) },
+    cta: { label: "View receipts", href: routes.replay + "#receipts" },
     tone: "pink",
     screen: <ReputationScreen />,
   },
@@ -79,7 +79,7 @@ export function Layers() {
   return (
     <section data-reveal className="mx-auto mt-24 max-w-[1200px] px-5 lg:mt-[120px] xl:px-0">
       <h2 className="font-display max-w-[780px] text-[36px] leading-[1.2] font-medium text-balance lg:text-h2">
-        One network for everything distribution needs
+        From a recommendation to a receipt
       </h2>
       <div className="mt-10 flex flex-col gap-10">
         <StackedCards anchors={features.map((feature) => feature.id)}>

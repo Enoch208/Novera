@@ -1,5 +1,7 @@
 export const routes = {
   home: "/",
+  replay: "/judge",
+  offer: "/merchant/new",
   explore: "/explore",
   launch: "/signup?intent=sell",
   start: "/signup",

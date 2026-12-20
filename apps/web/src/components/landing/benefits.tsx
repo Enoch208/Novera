@@ -4,20 +4,20 @@ import { RecordArt, SalesArt, ShareArt } from "./benefit-art";
 
 const benefits: { title: string; body: string; shape: PieceShape; art: ReactNode }[] = [
   {
-    title: "Pay for sales",
-    body: "Fund a reward pool once. Commission is reserved only when a real purchase lands, never for clicks or sign-ups.",
+    title: "Set the reward",
+    body: "A shop puts up 10 units for five rewards of 2. A buyer pays 20 for lunch. The shop funds the reward separately.",
     shape: "lime",
     art: <SalesArt />,
   },
   {
-    title: "Earn from every branch",
-    body: "Share a product and pass it on. When a sale settles, each eligible person in the path gets the share the campaign promised.",
+    title: "Share a lunch",
+    body: "Ada and Tobi recommend the same shop. Only the first eligible payment reserves a reward for that wallet.",
     shape: "pink",
     art: <ShareArt />,
   },
   {
-    title: "Carry your record",
-    body: "Settled sales build a track record that follows you to the next merchant instead of resetting at every dashboard.",
+    title: "Check the receipt",
+    body: "A refund puts the reward back. If the buyer keeps lunch, the shop receives 20 and the referrer earns 2.",
     shape: "block",
     art: <RecordArt />,
   },

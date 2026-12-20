@@ -12,21 +12,21 @@ const receipts = [
   {
     tag: "Sale confirmed",
     tagClass: "bg-sky-soft text-sky-deep",
-    text: "Buyer paid 100.00 SDUSD through Dana's link.",
+    text: "Buyer paid 20 through Tobi’s link.",
     icon: Coins01Icon,
     tilt: "rotate-[8deg] translate-x-2",
   },
   {
     tag: "Reward reserved",
     tagClass: "bg-amber-soft text-amber-deep",
-    text: "10.00 SDUSD held from the funded pool for four contributors.",
+    text: "The shop reserved 2 for Tobi.",
     icon: Clock01Icon,
     tilt: "",
   },
   {
     tag: "Settled",
     tagClass: "bg-lime-soft text-lime-deep",
-    text: "Hold passed. Every share is ready to claim.",
+    text: "Order kept. Tobi can withdraw 2.",
     icon: CheckmarkBadge01Icon,
     tilt: "-rotate-[12deg] -translate-x-1",
   },
@@ -68,18 +68,18 @@ export function ShareArt() {
       <div className="font-ui relative flex h-full items-center px-4">
         <div className="bg-surface w-full rounded-xl p-4 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.25)]">
           <p className="text-[12px] font-medium">Share and earn</p>
-          <p className="text-subtle mt-1 text-[9px]">Your link joins under Chi&apos;s branch.</p>
+          <p className="text-subtle mt-1 text-[9px]">Campus Kitchen · Jollof and chicken</p>
           <div className="border-line mt-3 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[10px]">
             <HugeiconsIcon icon={Link01Icon} size={12} aria-hidden="true" />
-            <span className="font-mono">novera.example/r/8f2k</span>
+            <span className="font-mono">Tobi’s pickup link</span>
           </div>
           <div className="border-line mt-2 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[10px]">
             <HugeiconsIcon icon={QrCodeIcon} size={12} aria-hidden="true" />
-            QR share card
+            Share on WhatsApp
           </div>
-          <p className="text-muted mt-3 text-[9px]">If a sale settles through you</p>
+          <p className="text-muted mt-3 text-[9px]">First kept order per wallet</p>
           <div className="mt-1.5 grid grid-cols-4 gap-1 text-center font-mono text-[10px]">
-            {["50%", "25%", "15%", "10%"].map((weight, index) => (
+            {["2 units", "20 price", "15 min", "60 sec"].map((weight, index) => (
               <span
                 key={weight}
                 className={`rounded-md py-1 ${index === 0 ? "bg-lime text-olive" : "bg-soft"}`}
@@ -89,7 +89,7 @@ export function ShareArt() {
             ))}
           </div>
           <span className="bg-ink text-soft mt-4 block rounded-full py-1.5 text-center text-[10px] font-medium">
-            Create my link
+            Get my link
           </span>
         </div>
       </div>
@@ -103,14 +103,14 @@ export function RecordArt() {
       <PanelBackdrop tone="lime" />
       <div className="font-ui relative flex h-full items-end pl-5">
         <div className="bg-surface h-[85%] w-full rounded-tl-xl p-4 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.2)]">
-          <p className="text-[15px] font-medium">Dana</p>
-          <p className="text-subtle text-[9px]">Portable distribution record</p>
+          <p className="text-[15px] font-medium">Tobi</p>
+          <p className="text-subtle text-[9px]">Campus Kitchen · Wallet demo</p>
           <div className="mt-4 grid grid-cols-2 gap-3 text-[9px]">
             {[
-              ["Settled sales", "2"],
-              ["Merchants", "2"],
-              ["Commission", "7.50"],
-              ["Refunded", "0"],
+              ["Kept sales", "1"],
+              ["Shops", "1"],
+              ["Reward", "2"],
+              ["Withdrawn", "2"],
             ].map(([label, value]) => (
               <span key={label} className="text-subtle">
                 {label}
@@ -120,12 +120,12 @@ export function RecordArt() {
           </div>
           <div className="border-hairline mt-4 border-t pt-3 text-[10px]">
             <p className="flex justify-between">
-              <span>Lumen Labs</span>
-              <span className="text-lime-deep">Finalized</span>
+              <span>Jollof and chicken</span>
+              <span className="text-lime-deep">Kept</span>
             </p>
             <p className="mt-2 flex justify-between">
-              <span>Northwind Kits</span>
-              <span className="text-lime-deep">Finalized</span>
+              <span>Reward paid</span>
+              <span className="text-lime-deep">2 units</span>
             </p>
           </div>
         </div>

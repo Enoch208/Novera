@@ -7,27 +7,27 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { PillLink } from "@/components/ui/pill-link";
-import { anchor, sections } from "@/lib/routes";
+import { anchor, routes, sections } from "@/lib/routes";
 import { PanelBackdrop } from "./panel-backdrop";
 
 const proofs = [
   {
-    title: "Funded first",
-    body: "Rewards sit in escrow before a campaign opens, so no sale is promised more than the pool holds.",
+    title: "Five rewards",
+    body: "Each offer starts with 10 units. The shop can fund five rewards of 2 on each offer.",
     icon: Coins01Icon,
     tone: "lime",
     href: anchor(sections.settlement),
   },
   {
-    title: "Split by policy",
-    body: "One sale, four contributors, 50 / 25 / 15 / 10. The preview matches the contract to the last unit.",
+    title: "One reservation",
+    body: "While Ada’s order is open, Tobi’s offer still has 10 available. The same buyer cannot reserve a second reward.",
     icon: GitBranchIcon,
     tone: "lilac",
     href: anchor(sections.settlement),
   },
   {
-    title: "Settled, then counted",
-    body: "Only finalized, non-refunded sales reach a public profile. A refund cancels pending commission.",
+    title: "One reward paid",
+    body: "Ada’s order is refunded. The buyer keeps Tobi’s order. After withdrawals, the two offers hold 18 units between them.",
     icon: CheckmarkBadge01Icon,
     tone: "sky",
     href: anchor(sections.reputation),
@@ -39,12 +39,11 @@ export function Proof() {
     <section id={sections.howItWorks} className="bg-section scroll-mt-20 px-5 py-20 xl:px-0">
       <div className="mx-auto flex max-w-[1160px] flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
         <h2 className="font-display max-w-[600px] text-[36px] leading-[1.2] font-medium lg:text-h2">
-          Built to be checked.{" "}
-          <span className="text-faint">Every number traces back to a transaction.</span>
+          Two campaigns. One buyer. <span className="text-faint">One referral reward.</span>
         </h2>
         <div className="shrink-0">
-          <PillLink href={anchor(sections.settlement)} size="lg">
-            See the settlement rules
+          <PillLink href={routes.replay} size="lg">
+            Watch a sale
           </PillLink>
         </div>
       </div>

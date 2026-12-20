@@ -41,19 +41,19 @@ export function Hero() {
             <span className="bg-olive size-2.5 rounded-[3px]" />
             <span className="bg-pink size-2.5 rounded-[3px]" />
           </span>
-          Novera referral marketplace
+          First-sale rewards · Local demo
         </p>
         <h1 className="font-display mt-5 text-[38px] leading-[1.2] font-medium tracking-[-0.01em] text-balance lg:text-h1">
-          Share a product. Earn when it sells.
+          People already recommend your shop. Make it worth their while.
         </h1>
         <p className="text-body mt-5 text-base max-w-[520px] text-pretty lg:text-lead">
-          Set a reward for each sale, share a referral link, and follow the payment from checkout to
-          payout.
+          Set a reward for a first sale. Share an offer. When the buyer keeps the order, the person
+          who brought them earns the reward.
         </p>
         <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-          <ArrowLink href={routes.launch}>Launch a campaign</ArrowLink>
-          <PillLink href={routes.demo} size="lg">
-            Explore the demo
+          <ArrowLink href={routes.replay}>Watch a sale</ArrowLink>
+          <PillLink href={routes.offer} size="lg">
+            Create an offer
           </PillLink>
         </div>
       </div>

@@ -1,34 +1,37 @@
 import { AppFrame } from "./app-frame";
 
-const response = `{
-  "chainId": 10143,
-  "saleId": "1042",
-  "trustMode": "NATIVE_ONCHAIN",
-  "state": "FINALIZED",
-  "rewardTotalBaseUnits": "10000000",
-  "allocationsNearestFirst": [
-    { "level": 1, "amountBaseUnits": "5000000" },
-    { "level": 2, "amountBaseUnits": "2500000" },
-    { "level": 3, "amountBaseUnits": "1500000" },
-    { "level": 4, "amountBaseUnits": "1000000" }
-  ]
-}`;
-
+import { ledger } from "./example-data";
+const order = ledger.orders.find((o) => o.status === "finalized");
+const response = JSON.stringify(
+  {
+    chainId: ledger.chainId,
+    network: "Local Anvil",
+    buyer: order?.buyer,
+    status: order?.status,
+    price: order?.price,
+    reward: order?.reward,
+    referrer: order?.referrer,
+    withdrawals: order?.credits.map((c) => ({ recipient: c.recipient, units: c.amount })),
+    remainingBudget: ledger.balance,
+  },
+  null,
+  2,
+);
 const events = [
-  "NodeCreated",
-  "NativePurchaseAccepted",
-  "RewardReserved × 4",
-  "SaleFinalized",
-  "RewardClaimed",
+  "CampaignFunded",
+  "OrderPaid",
+  "PickupConfirmed",
+  "CreditIssued × 2",
+  "OrderResolved",
+  "Withdrawal × 2",
 ] as const;
-
 export function DevelopersScreen() {
   return (
-    <AppFrame active="developers" title="Developers">
+    <AppFrame active="developers" title="Recorded settlement">
       <div className="flex h-[480px] gap-3">
         <div className="bg-ink flex-1 rounded-xl p-5 font-mono text-[11px] leading-[1.6]">
           <p className="text-faint">
-            <span className="text-lime">GET</span> /v1/receipts/10143/1042
+            <span className="text-lime">LOCAL</span> Order B · Anvil
           </p>
           <pre className="text-soft mt-4 whitespace-pre">{response}</pre>
         </div>
@@ -45,7 +48,7 @@ export function DevelopersScreen() {
             ))}
           </ol>
           <p className="text-subtle mt-4 text-[10px]">
-            Any app can read the same campaigns, graphs and receipts the Novera site shows.
+            Recorded on a local test chain. No real funds. Gas is separate from the reward.
           </p>
         </div>
       </div>

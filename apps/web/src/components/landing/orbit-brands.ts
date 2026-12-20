@@ -18,7 +18,6 @@ export const shareChannels: OrbitBrand[] = [
 ];
 
 export const openStack: OrbitBrand[] = [
-  { name: "Monad", logo: "/stack/monad.png", color: "#6E54FF" },
   { name: "TypeScript", logo: "/stack/typescript.svg", color: "#3178C6" },
   { name: "Solidity", logo: "/stack/solidity.svg", color: "#363636" },
   { name: "OpenZeppelin", logo: "/stack/openzeppelin.svg", color: "#4E5EE4" },

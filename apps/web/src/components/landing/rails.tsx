@@ -74,10 +74,10 @@ export function Rails() {
     >
       <div className="relative z-10 mx-auto flex max-w-[780px] flex-col items-center px-5 text-center">
         <h2 className="font-display text-[36px] leading-[1.2] font-medium text-balance lg:text-h2">
-          One link for every channel, one API for every app
+          One offer. Share it where people already talk.
         </h2>
         <div className="mt-8">
-          <ArrowLink href={routes.docs}>Explore the developer API</ArrowLink>
+          <ArrowLink href={routes.replay}>Follow a referral</ArrowLink>
         </div>
       </div>
       <div

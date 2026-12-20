@@ -1,0 +1,234 @@
+{
+  "source": "anvil",
+  "version": 1,
+  "ledger": {
+    "contract": "0xb561b4290217f93099bb0e4ece1f2f9299e323ba",
+    "chainId": 31337,
+    "merchant": "0x3dd4…4a93",
+    "height": "13",
+    "now": 1797767708,
+    "balance": "18",
+    "offers": [
+      {
+        "id": "0xf16c071bf503de11510fd67d5d3d215a3536a497dc7ba7164cf6b5b5f9077d42",
+        "termsHash": "0xd3f3bb781c30632524a16678a957cbf29016a89b981ebe0c7c0f281967da1a72",
+        "item": "Jollof & grilled chicken",
+        "pickupNote": "Campus Kitchen · Main gate",
+        "price": "20",
+        "reward": "2",
+        "slots": "5",
+        "endsAt": 1797854048,
+        "pickupSeconds": 900,
+        "holdSeconds": 60,
+        "funded": {
+          "hash": "0xe2ed574db7f07dd4d24d5e6ab890c0e0b716e9bdc3c828a050788b5721cb3009",
+          "block": "2",
+          "at": 1797767648,
+          "gas": "512500865046790"
+        },
+        "links": {},
+        "closed": false,
+        "available": "10",
+        "reserved": "0",
+        "earned": "0",
+        "reclaimed": "0"
+      },
+      {
+        "id": "0xc9f1781199902af52f1cc6ea3c3529f627a3bef7f5f676904ea2e4af7abe71e1",
+        "termsHash": "0xac5c914941b473185942643195dadecf351860e64e70aa988af2447191d1a748",
+        "item": "Jollof & grilled chicken",
+        "pickupNote": "Campus Kitchen · Main gate",
+        "price": "20",
+        "reward": "2",
+        "slots": "5",
+        "endsAt": 1797854048,
+        "pickupSeconds": 900,
+        "holdSeconds": 60,
+        "funded": {
+          "hash": "0x39f936cf9f69c92f6b383e1b5d9647ca4e518946668bc5a68c91c0bc94e95815",
+          "block": "3",
+          "at": 1797767648,
+          "gas": "416244041093889"
+        },
+        "links": {},
+        "closed": false,
+        "available": "8",
+        "reserved": "0",
+        "earned": "2",
+        "reclaimed": "0"
+      }
+    ],
+    "orders": [
+      {
+        "id": "0xc2b7a1bc4c09980ac1a062d85542357eeea7766422be3b718f2481e4cd2f020e",
+        "campaign": "0xf16c071bf503de11510fd67d5d3d215a3536a497dc7ba7164cf6b5b5f9077d42",
+        "buyer": "0xFdEf…b104",
+        "referrer": "Ada",
+        "price": "20",
+        "reward": "2",
+        "status": "refunded",
+        "pickupBy": 1797768548,
+        "unlockAt": 1797767708,
+        "payment": {
+          "hash": "0x17dd6f66e7a94e01af74135b66860a0580b3644665bf93e1308cb0b010b4ab3d",
+          "block": "4",
+          "at": 1797767648,
+          "gas": "442221599616335"
+        },
+        "pickup": {
+          "hash": "0xdbdeb9456dbabf286e04907cfd33ed8058f78b5630f6e380624e9fdb5e650dad",
+          "block": "5",
+          "at": 1797767648,
+          "gas": "66645784923200"
+        },
+        "resolution": {
+          "hash": "0x4c5fe7b59da01efaed39e0ddf334fac01ab32bbbafd83a0cc15267ceced3e03e",
+          "block": "6",
+          "at": 1797767648,
+          "gas": "231644683507200"
+        },
+        "credits": [
+          {
+            "id": "0x18deedba214cd769350bae0c373ff2d2ec1465e722eeb1315c92187e6fbfd19e",
+            "recipient": "Buyer",
+            "amount": "20",
+            "issued": {
+              "hash": "0x4c5fe7b59da01efaed39e0ddf334fac01ab32bbbafd83a0cc15267ceced3e03e",
+              "block": "6",
+              "at": 1797767648,
+              "gas": "231644683507200"
+            },
+            "withdrawn": {
+              "hash": "0xa2da66d0f5fe9dd71be58d284d639e5c6b66427a3c78255599ba5b27e7a9d5c3",
+              "block": "7",
+              "at": 1797767648,
+              "gas": "66833391793278"
+            }
+          }
+        ]
+      },
+      {
+        "id": "0x7a6a25d82e48593dda201d2c3dd9329df7b4a4459efd3fb1a6ae4d893aaa748a",
+        "campaign": "0xc9f1781199902af52f1cc6ea3c3529f627a3bef7f5f676904ea2e4af7abe71e1",
+        "buyer": "0xFdEf…b104",
+        "referrer": "Tobi",
+        "price": "20",
+        "reward": "2",
+        "status": "finalized",
+        "pickupBy": 1797768548,
+        "unlockAt": 1797767708,
+        "payment": {
+          "hash": "0xa456e9fa599f0918ffe6ef6ac6f3d8f2647cc3d378f52dcd9df6d9a74e16dbf9",
+          "block": "8",
+          "at": 1797767648,
+          "gas": "367905745054925"
+        },
+        "pickup": {
+          "hash": "0xee03bc26ece6051dea79760c9881c3f897a316006a9dbb843b03e30b2efd6338",
+          "block": "9",
+          "at": 1797767648,
+          "gas": "56302042966120"
+        },
+        "resolution": {
+          "hash": "0x13aa6b66ebd648fbe54fb5d70f32368f395728543c20b3de4f44d028ddc802f2",
+          "block": "11",
+          "at": 1797767708,
+          "gas": "312202767539803"
+        },
+        "credits": [
+          {
+            "id": "0x9507674f0296d280857315269b1f7e15daf37e6e9a1b4282010c3f95279cddd7",
+            "recipient": "Shop",
+            "amount": "20",
+            "issued": {
+              "hash": "0x13aa6b66ebd648fbe54fb5d70f32368f395728543c20b3de4f44d028ddc802f2",
+              "block": "11",
+              "at": 1797767708,
+              "gas": "312202767539803"
+            },
+            "withdrawn": {
+              "hash": "0x36bf69340c17f57986133c36fa02373739bc06ac86591b47b5908ea819f87acc",
+              "block": "12",
+              "at": 1797767708,
+              "gas": "56556834443217"
+            }
+          },
+          {
+            "id": "0xf4910029cd191f52b3af4a6119000e81dc503494d0a075d22d1ed7160724f332",
+            "recipient": "Tobi",
+            "amount": "2",
+            "issued": {
+              "hash": "0x13aa6b66ebd648fbe54fb5d70f32368f395728543c20b3de4f44d028ddc802f2",
+              "block": "11",
+              "at": 1797767708,
+              "gas": "312202767539803"
+            },
+            "withdrawn": {
+              "hash": "0x44ac2d3d395e7c73697ced1e2610146af2c8ee05b8229fce4b0cacf393d24df1",
+              "block": "13",
+              "at": 1797767708,
+              "gas": "55169523800040"
+            }
+          }
+        ]
+      }
+    ],
+    "reclaims": []
+  },
+  "frames": [
+    {
+      "at": 1797767648,
+      "height": "5",
+      "balance": "40",
+      "available": ["8", "10"],
+      "reserved": ["2", "0"],
+      "transaction": "0xdbdeb9456dbabf286e04907cfd33ed8058f78b5630f6e380624e9fdb5e650dad",
+      "refusal": null
+    },
+    {
+      "at": 1797767648,
+      "height": "5",
+      "balance": "40",
+      "available": ["8", "10"],
+      "reserved": ["2", "0"],
+      "transaction": null,
+      "refusal": "REWARD_PENDING"
+    },
+    {
+      "at": 1797767648,
+      "height": "6",
+      "balance": "40",
+      "available": ["10", "10"],
+      "reserved": ["0", "0"],
+      "transaction": "0x4c5fe7b59da01efaed39e0ddf334fac01ab32bbbafd83a0cc15267ceced3e03e",
+      "refusal": null
+    },
+    {
+      "at": 1797767708,
+      "height": "11",
+      "balance": "40",
+      "available": ["10", "8"],
+      "reserved": ["0", "0"],
+      "transaction": "0x13aa6b66ebd648fbe54fb5d70f32368f395728543c20b3de4f44d028ddc802f2",
+      "refusal": null
+    },
+    {
+      "at": 1797767708,
+      "height": "11",
+      "balance": "40",
+      "available": ["10", "8"],
+      "reserved": ["0", "0"],
+      "transaction": null,
+      "refusal": "REWARD_ALREADY_EARNED"
+    },
+    {
+      "at": 1797767708,
+      "height": "13",
+      "balance": "18",
+      "available": ["10", "8"],
+      "reserved": ["0", "0"],
+      "transaction": "0x44ac2d3d395e7c73697ced1e2610146af2c8ee05b8229fce4b0cacf393d24df1",
+      "refusal": null
+    }
+  ]
+}

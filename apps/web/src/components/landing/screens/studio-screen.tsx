@@ -2,32 +2,30 @@ import { AppFrame } from "./app-frame";
 import { exampleSplit, exampleToken } from "./example-data";
 
 const terms = [
-  { label: "Commission rate", value: "10%" },
-  { label: "Per-sale cap", value: `15.00 ${exampleToken}` },
-  { label: "Settlement hold", value: "10 minutes" },
-  { label: "Short paths", value: "Renormalize" },
+  { label: "Fixed reward", value: "2 units" },
+  { label: "Five rewards", value: "10 units funded" },
+  { label: "Pickup deadline", value: "15 minutes" },
+  { label: "Return window", value: "60 seconds" },
 ] as const;
-
 const previews = [
-  { label: "1 person", rows: ["10.00"] },
-  { label: "2 people", rows: ["6.67", "3.33"] },
-  { label: "4 people", rows: ["5.00", "2.50", "1.50", "1.00"] },
+  { label: "Buyer pays", rows: ["20 units"] },
+  { label: "Shop receives", rows: ["20 units"] },
+  { label: "Tobi earns from the shop’s budget", rows: ["2 units"] },
 ] as const;
-
 export function StudioScreen() {
   return (
     <AppFrame
       active="studio"
-      title="Commission studio"
+      title="Reward budget"
       actions={
         <span className="bg-ink text-soft rounded-full px-3.5 py-1.5 text-[11px] font-medium">
-          Fund and launch
+          Review funding
         </span>
       }
     >
       <div className="flex h-[480px] gap-3">
         <div className="bg-surface border-hairline flex-1 rounded-xl border p-5">
-          <p className="text-[13px] font-medium">Policy for Shader Starter Pack</p>
+          <p className="text-[13px] font-medium">Campus Kitchen · Offer B</p>
           <div className="mt-4 grid grid-cols-4 gap-2">
             {terms.map((term) => (
               <div key={term.label} className="border-hairline rounded-lg border px-3 py-2.5">
@@ -36,11 +34,11 @@ export function StudioScreen() {
               </div>
             ))}
           </div>
-          <p className="mt-6 text-[12px] font-medium">Level weights, nearest first</p>
+          <p className="mt-6 text-[12px] font-medium">Share of the earned reward</p>
           <ul className="mt-3 flex flex-col gap-3">
-            {exampleSplit.map((row, index) => (
+            {exampleSplit.map((row) => (
               <li key={row.role} className="flex items-center gap-3 text-[11px]">
-                <span className="text-muted w-16">Level {index + 1}</span>
+                <span className="text-muted w-16">{row.name}</span>
                 <span className="bg-pill h-2 flex-1 rounded-full">
                   <span
                     className="bg-olive block h-full rounded-full"
@@ -52,13 +50,13 @@ export function StudioScreen() {
             ))}
           </ul>
           <p className="bg-lime-soft text-olive mt-5 rounded-lg px-3 py-2 text-[11px] font-medium">
-            Weights total 100%. Terms freeze for every accepted sale.
+            Only the referrer on the first kept order earns the reward.
           </p>
         </div>
         <div className="bg-surface border-hairline w-[300px] shrink-0 rounded-xl border p-5">
-          <p className="text-[13px] font-medium">Preview a 100.00 {exampleToken} sale</p>
+          <p className="text-[13px] font-medium">Preview a 20 {exampleToken} sale</p>
           <p className="text-subtle mt-1 text-[10px]">
-            Reward 10.00 {exampleToken}, split by path length
+            The shop funds 2 {exampleToken} separately.
           </p>
           <div className="mt-4 flex flex-col gap-3">
             {previews.map((preview) => (
@@ -78,7 +76,7 @@ export function StudioScreen() {
             ))}
           </div>
           <p className="text-subtle mt-4 text-[10px]">
-            Every preview sums to exactly 10.00. The remainder goes to the nearest person.
+            That leaves the shop 18 units before gas and other costs.
           </p>
         </div>
       </div>

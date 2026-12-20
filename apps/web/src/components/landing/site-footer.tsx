@@ -10,17 +10,17 @@ const columns = [
   {
     title: "Product",
     links: [
-      { label: "Marketplace", href: anchor(sections.marketplace) },
-      { label: "Distribution Graph", href: anchor(sections.network) },
+      { label: "Pickup offers", href: anchor(sections.marketplace) },
+      { label: "Referral links", href: anchor(sections.network) },
       { label: "Settlement", href: anchor(sections.settlement) },
-      { label: "Reputation", href: anchor(sections.reputation) },
+      { label: "Receipts", href: anchor(sections.reputation) },
     ],
   },
   {
     title: "Learn",
     links: [
       { label: "How it works", href: anchor(sections.howItWorks) },
-      { label: "Developers", href: anchor(sections.developers) },
+      { label: "Sharing", href: anchor(sections.developers) },
       { label: "FAQ", href: anchor(sections.faq) },
     ],
   },
@@ -29,8 +29,8 @@ const columns = [
     links: [
       { label: "Create an account", href: routes.start },
       { label: "Log in", href: routes.login },
-      { label: "Explore campaigns", href: routes.explore },
-      { label: "Launch a campaign", href: routes.launch },
+      { label: "Watch a sale", href: routes.replay },
+      { label: "Create an offer", href: routes.offer },
     ],
   },
 ] as const;
@@ -68,21 +68,19 @@ export function SiteFooter() {
       </div>
       <div className="relative mx-auto flex max-w-[780px] flex-col items-center pt-[200px] text-center lg:pt-[256px]">
         <h2 className="font-display text-[40px] leading-[1.2] font-medium lg:text-h1">
-          Pay for revenue, not reach.
+          Make a good word count.
         </h2>
         <p className="text-body mt-1 text-lg lg:text-lead">
-          Launch a funded campaign and let the people who love your product carry it further.
+          Reward the person who brings in a first sale when the buyer keeps the order.
         </p>
         <div className="mt-8">
-          <ArrowLink href={routes.launch}>Launch a campaign</ArrowLink>
+          <ArrowLink href={routes.offer}>Create an offer</ArrowLink>
         </div>
       </div>
       <div className="bg-surface/80 border-hairline relative mx-auto mt-20 flex max-w-[1200px] flex-col gap-10 rounded-3xl border px-8 py-10 backdrop-blur-sm lg:flex-row lg:justify-between lg:px-[60px]">
         <div className="flex flex-col justify-between gap-10">
           <Logo />
-          <p className="text-sm font-medium">
-            © 2026 Novera. Testnet demonstration. Demo tokens have no cash value.
-          </p>
+          <p className="text-sm font-medium">© 2026 Novera. Local testnet demo. No real funds.</p>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:gap-[52px]">
           {columns.map((column) => (

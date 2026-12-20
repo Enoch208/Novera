@@ -23,6 +23,7 @@ import { withAnvil } from "../../../scripts/anvil.ts";
 import { createApi } from "../src/app.ts";
 import { settlementReader } from "../src/checkout/chain.ts";
 import { createCheckout } from "../src/checkout/service.ts";
+import type { Eligibility } from "../src/identity/hub.ts";
 import { identityPolicy, type IdentityPolicy } from "../src/identity/policy.ts";
 import { mobileSession, withBrowserApi } from "./browser/session.ts";
 
@@ -85,7 +86,9 @@ await withAnvil(chain.id, async (port) => {
     checkpoint: (await rpc.getBlock({ blockNumber: 1n })).hash,
     codeHash: keccak256(code),
   };
+  let failure: { wallet: string; status: Exclude<Eligibility, "linked"> } | undefined;
   const identity: IdentityPolicy = identityPolicy(address, generatePrivateKey(), (wallet) => {
+    if (failure?.wallet === wallet) return Promise.resolve({ status: failure.status });
     const did = identities.get(wallet);
     return Promise.resolve(did ? { status: "linked", did } : { status: "missing" });
   });
@@ -215,10 +218,28 @@ await withAnvil(chain.id, async (port) => {
           consent: "checkout",
           key: "first-purchase",
         } as const;
+        const before = await rpc.getBalance({ address: buyer.address });
+        for (const [wallet, lookup, status, error] of [
+          [buyer.address, "missing", 403, "ME_ID_MISSING"],
+          [buyer.address, "mismatch", 403, "ME_ID_MISMATCH"],
+          [buyer.address, "malformed", 503, "ME_ID_MALFORMED"],
+          [buyer.address, "unavailable", 503, "ME_ID_UNAVAILABLE"],
+          [referrer.address, "malformed", 503, "ME_ID_UNAVAILABLE"],
+          [seller.address, "missing", 409, "ENROLLMENT_CHANGED"],
+        ] as const) {
+          failure = { wallet, status: lookup };
+          assert.deepEqual(
+            await customer.request("/api/orders/quote", { ...quoteOptions, status }),
+            { error },
+          );
+        }
+        failure = undefined;
+        assert.deepEqual((await customer.request<Attempts>("/api/me/attempts")).items, []);
+        assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 0);
+        assert.equal(await rpc.getBalance({ address: buyer.address }), before);
         const quote = await customer.request<Quote>("/api/orders/quote", quoteOptions);
         const orderId = quote.permit.orderId;
         const orderPath = "/api/orders/" + orderId;
-        const before = await rpc.getBalance({ address: buyer.address });
         const call = await customer.preflight("pay", orderId);
         assert.deepEqual(call.transaction, quote.transaction);
         assert.deepEqual(await customer.submit(call.transaction, false), { code: 4001 });

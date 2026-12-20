@@ -275,6 +275,33 @@ it("requires separate checkout consent before any identity lookup, even on repla
   expect((await post(path, draft, headers)).status).toBe(403);
   expect(resolve).toHaveBeenCalledExactlyOnceWith(owner.address);
 });
+it.each([
+  ["missing", 403, "ME_ID_MISSING"],
+  ["mismatch", 403, "ME_ID_MISMATCH"],
+  ["malformed", 503, "ME_ID_MALFORMED"],
+  ["unavailable", 503, "ME_ID_UNAVAILABLE"],
+  ["exception", 503, "ME_ID_UNAVAILABLE"],
+] as const)(
+  "rejects %s merchant identity without issuing a permit and allows retry",
+  async (failure, status, error) => {
+    let retry = false;
+    const policy = identityPolicy(address, generatePrivateKey(), () => {
+      if (retry) return Promise.resolve({ status: "linked", did: "private-test-merchant" });
+      if (failure === "exception") throw Error("private-provider-details");
+      return Promise.resolve({ status: failure });
+    });
+    const { post, headers, app } = await client(false, policy);
+    const consent = { ...headers, "X-ME-ID-Consent": "checkout" };
+    const response = await post(path, draft, consent);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error });
+    const attempts = await app.request(origin + "/api/me/attempts", { headers });
+    expect(await attempts.json()).toMatchObject({ items: [] });
+    retry = true;
+    expect((await post(path, draft, consent)).status).toBe(200);
+  },
+);
+
 it("avoids an identity lookup when the settlement network cannot be confirmed", async () => {
   const resolve = vi.fn(() => Promise.resolve({ status: "missing" } as const));
   const { post, headers } = await client(

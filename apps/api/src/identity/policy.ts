@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { metaEarthTestnetId } from "@novera/protocol";
 import { hexToBytes, isHex, toHex, type Address, type Hex } from "viem";
 import { CheckoutError } from "../checkout/store.ts";
-import { hubResolver, type ResolveIdentity } from "./hub.ts";
+import { hubResolver, type Resolution, type ResolveIdentity } from "./hub.ts";
 
 export type IdentityPolicy = ReturnType<typeof identityPolicy>;
 export function identityPolicy(
@@ -33,8 +33,16 @@ export function identityPolicy(
   }
 
   async function principal(address: Address, current: boolean) {
-    const result = await resolve(address).catch(() => ({ status: "unavailable" }) as const);
+    let result: Resolution;
+    try {
+      result = await resolve(address);
+    } catch {
+      throw new CheckoutError(503, "ME_ID_UNAVAILABLE");
+    }
     if (result.status === "linked" && result.did.trim().length > 0) return result.did;
+    // A participant may diagnose their own lookup, never another wallet's record.
+    if (current && (result.status === "malformed" || result.status === "linked"))
+      throw new CheckoutError(503, "ME_ID_MALFORMED");
     if (result.status === "missing" || result.status === "mismatch") {
       if (!current) throw new CheckoutError(409, "ENROLLMENT_CHANGED");
       throw new CheckoutError(

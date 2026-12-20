@@ -244,6 +244,83 @@ await withAnvil(chainId, async (port) => {
       const result = await verify(proof, transport);
       assert.deepEqual(result.availableUmec, ["10", "8"]);
       assert.equal(result.historicalState, "archive");
+      const pickup = proof.transactions.find((t) => t.step === "firstPickup");
+      assert(pickup);
+      const pickupBlock = toHex(BigInt(pickup.block)),
+        pickupHash = pickup.hash;
+      type RpcData = {
+        input: string;
+        from: string;
+        transactionIndex: string;
+        transactions: string[];
+        logs: { address: string }[];
+      };
+      function inconsistent(method: string, change: (data: RpcData) => void) {
+        return http(url, {
+          retryCount: 0,
+          fetchFn: async (input, init) => {
+            const response = await fetch(input, init);
+            assert(typeof init?.body === "string");
+            const req = JSON.parse(init.body) as { method: string; params: unknown[] };
+            if (
+              req.method !== method ||
+              req.params[0] !== (method === "eth_getBlockByNumber" ? pickupBlock : pickupHash)
+            )
+              return response;
+            const body = (await response.json()) as { result: RpcData };
+            change(body.result);
+            return Response.json(body);
+          },
+        });
+      }
+      const receiptMethod = "eth_getTransactionReceipt";
+      for (const [method, change, reason] of [
+        [
+          "eth_getTransactionByHash",
+          (r) => {
+            r.input = r.input.slice(0, 10) + zeroHash.slice(2);
+          },
+          /LEDGER_MISMATCH/,
+        ],
+        [
+          "eth_getBlockByNumber",
+          (r) => {
+            r.transactions = [];
+          },
+          /WRONG_TRANSACTION/,
+        ],
+        [
+          receiptMethod,
+          (r) => {
+            r.from = owner.address;
+          },
+          /WRONG_TRANSACTION/,
+        ],
+        [
+          receiptMethod,
+          (r) => {
+            r.transactionIndex = "0x4";
+          },
+          /WRONG_TRANSACTION/,
+        ],
+        [
+          receiptMethod,
+          (r) => {
+            r.logs.push(...r.logs);
+          },
+          /WRONG_EVENT_SEQUENCE/,
+        ],
+        [
+          receiptMethod,
+          (r) => {
+            assert(r.logs[0]);
+            r.logs[0].address = owner.address;
+          },
+          /WRONG_EVENT_SEQUENCE/,
+        ],
+      ] satisfies [string, (r: RpcData) => void, RegExp][]) {
+        await assert.rejects(verify(proof, inconsistent(method, change)), reason);
+      }
       const { html, csv } = report(result, "local");
       assert(html.includes("HISTORICAL RECORD") && !html.includes("<script"));
       assert(csv.includes("internal,") && csv.includes(",2,2,1,1,3,20,2,"));

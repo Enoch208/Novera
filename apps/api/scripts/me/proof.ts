@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { verifySettlementCall } from "../../src/ledger/calls.ts";
 import { project, uniqueLogs } from "../../src/ledger/project.ts";
 import { reconcile } from "../../src/ledger/sync.ts";
 import {
@@ -194,6 +195,10 @@ export async function verify(
             tx.value === amount * unit &&
             receipt.status === "success" &&
             receipt.transactionHash === hash &&
+            isAddressEqual(receipt.from, wallet) &&
+            tx.transactionIndex === receipt.transactionIndex &&
+            canonical.number === blockNumber &&
+            canonical.transactions[receipt.transactionIndex] === hash &&
             tx.blockHash === canonical.hash &&
             receipt.blockHash === canonical.hash &&
             receipt.blockNumber === blockNumber &&
@@ -203,15 +208,30 @@ export async function verify(
         if (method === "deploy") {
           check(
             !tx.to &&
+              receipt.to === null &&
+              receipt.logs.length === 0 &&
               receipt.contractAddress &&
               isAddressEqual(receipt.contractAddress, address) &&
               keccak256(tx.input) === proof.creationHash,
             "WRONG_DEPLOYMENT",
           );
         } else {
-          check(tx.to && isAddressEqual(tx.to, to), "WRONG_RECIPIENT");
-          if (method === "transfer") check(tx.input === "0x", "WRONG_TRANSFER");
+          check(
+            tx.to && receipt.to && isAddressEqual(receipt.to, to) && isAddressEqual(tx.to, to),
+            "WRONG_RECIPIENT",
+          );
+          if (method === "transfer")
+            check(tx.input === "0x" && receipt.logs.length === 0, "WRONG_TRANSFER");
           else {
+            // A method selector alone does not bind a pickup or withdrawal
+            // to its order. Check the exact call against its own receipt.
+            const mined = uniqueLogs(address, receipt.logs);
+            check(
+              mined.length === receipt.logs.length &&
+                mined.every((log, i) => log.logIndex === receipt.logs[i]?.logIndex),
+              "WRONG_EVENT_SEQUENCE",
+            );
+            verifySettlementCall(address, tx, receipt, mined);
             const call = decodeFunctionData({ abi: checkoutAbi, data: tx.input });
             check(call.functionName === method, "WRONG_METHOD");
             if (call.functionName === "createCampaign") {
@@ -251,6 +271,7 @@ export async function verify(
           !log.removed &&
             isAddressEqual(log.address, address) &&
             log.transactionHash === transactionHash &&
+            log.transactionIndex === transactionIndex &&
             log.blockHash === blockHash &&
             log.blockNumber === blockNumber,
           "WRONG_EMITTER",

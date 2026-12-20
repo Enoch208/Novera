@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { recordedHistory } from "./history.ts";
 import { formatUnits } from "viem";
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -144,14 +146,42 @@ export async function exportRun(result: Run) {
   }).trim();
   const { html, csv } = report(result, commit);
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  for (const [file, contents] of [
+  const files = [
     ["settlement.html", html],
     ["metrics.csv", csv],
     [
       "receipts.json",
       JSON.stringify({ commit, participation: "internal", ...result }, null, 2) + "\n",
     ],
-  ] as const) {
+    ["history.json", JSON.stringify(recordedHistory(), null, 2) + "\n"],
+  ] as const;
+  const history = recordedHistory();
+  const manifest = {
+    schemaVersion: 1,
+    commit,
+    verifiedUtc: new Date().toISOString(),
+    network: history.network,
+    chainId: history.chainId,
+    contract: history.contract,
+    policy: history.mode,
+    participation: history.participation,
+    deploymentBlock: history.deploymentBlock,
+    endBlock: history.endBlock,
+    startedUtc: history.startedUtc,
+    endedUtc: history.endedUtc,
+    abiHash: history.abiHash,
+    codeHash: history.codeHash,
+    verification: result.historicalState,
+    verify: history.verify,
+    files: files.map(([name, data]) => ({
+      name,
+      sha256: createHash("sha256").update(data).digest("hex"),
+    })),
+  };
+  for (const [file, contents] of [
+    ...files,
+    ["manifest.json", JSON.stringify(manifest, null, 2) + "\n"] as const,
+  ]) {
     await writeFile(new URL(file, dir), contents, { mode: 0o600 });
   }
 }

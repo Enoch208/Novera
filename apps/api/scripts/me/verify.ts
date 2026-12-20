@@ -1,9 +1,12 @@
+import { matchHistory } from "./history.ts";
 import { hubBlockOne, hubTransport, SettlementFailure } from "./network.ts";
 import { recordedProof, verify } from "./proof.ts";
 
 // Public evidence only. Never read .env.me, the API database, or wallet keys.
 try {
-  const result = await verify(recordedProof(), hubTransport(), hubBlockOne);
+  const proof = recordedProof();
+  const result = await verify(proof, hubTransport(), hubBlockOne);
+  matchHistory(proof, result);
   if (process.argv.includes("--export")) {
     const { exportRun } = await import("./export.ts");
     await exportRun(result);

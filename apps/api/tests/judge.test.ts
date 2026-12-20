@@ -42,3 +42,48 @@ it("shares live checks and never returns an old success as a new verification", 
   expect(reconstructed.status).toBe(200);
   expect(await reconstructed.json()).toMatchObject({ status: "reconstructed" });
 });
+
+it("serves only historical, redacted evidence when the provider is unreachable", async () => {
+  const read = vi.fn(() => Promise.reject(new Error("RPC unavailable")));
+  const api = judgeRoutes(read);
+  const replay = await api.request("/judge/replay");
+  expect(replay.status).toBe(200);
+  expect(read).not.toHaveBeenCalled();
+  const raw = await replay.text();
+  const parsed = JSON.parse(raw) as {
+    receipts: { status: string }[];
+    transactions: { timestampUtc: string }[];
+  };
+  expect(parsed).toMatchObject({
+    version: 1,
+    status: "historical",
+    chainId: 400,
+    mode: "wallet",
+    heldUmec: "18",
+  });
+  expect(parsed.receipts.map((r) => r.status)).toEqual(["refunded", "finalized"]);
+  expect(parsed.transactions).toHaveLength(14);
+  const times = parsed.transactions.map((t) => Date.parse(t.timestampUtc));
+  expect(times.every(Number.isFinite)).toBe(true);
+  expect(times).toEqual([...times].sort((a, b) => a - b));
+  const { recordedProof } = await import("../scripts/me/proof.ts");
+  const p = recordedProof();
+  for (const privateValue of [
+    p.signer,
+    p.owner,
+    p.first,
+    p.second,
+    p.buyer,
+    ...p.orders,
+    "buyerTag",
+    "currentBalanceEvm",
+    "observed",
+    "signature",
+  ])
+    expect(raw).not.toContain(privateValue);
+  const failed = await api.request("/judge");
+  expect(failed.status).toBe(503);
+  expect(failed.headers.get("Link")).toContain("</judge/replay>");
+  expect(await failed.json()).toEqual({ status: "unavailable", lastVerifiedAt: null });
+  expect((await api.request("/judge/replay", { method: "POST" })).status).toBe(404);
+});

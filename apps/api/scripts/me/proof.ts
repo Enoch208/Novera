@@ -462,6 +462,11 @@ export async function verify(
     chainId,
     contract: address,
     verifiedTransactions: transactions.length,
+    transactionTimes: transactions.map(({ block }) => {
+      const time = blocks.get(BigInt(block));
+      check(time !== undefined, "INCOMPLETE_HISTORY");
+      return new Date(Number(time) * 1000).toISOString();
+    }),
     endBlock: String(end),
     availableUmec: available,
     orders: [refund.status, sale.status],

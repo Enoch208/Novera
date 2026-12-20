@@ -1,3 +1,4 @@
+import { matchHistory, recordedHistory } from "../../scripts/me/history.ts";
 import { Hono } from "hono";
 import { verify, recordedProof } from "../../scripts/me/proof.ts";
 import { hubBlockOne, hubTransport, SettlementFailure } from "../../scripts/me/network.ts";
@@ -6,6 +7,7 @@ import { limitAttempts, type Env } from "./guards.ts";
 async function checkRun() {
   const manifest = recordedProof();
   const result = await verify(manifest, hubTransport(), hubBlockOne, false);
+  matchHistory(manifest, result);
   const {
     chainId,
     contract,
@@ -43,8 +45,17 @@ export function judgeRoutes(read = checkRun, now = Date.now) {
   let inflight: ReturnType<typeof read> | undefined;
   let previous: Awaited<ReturnType<typeof read>> | undefined;
   let refreshAt = 0;
+  app.get("/judge/replay", limitAttempts(120), (c) => {
+    c.header("Cache-Control", "public, max-age=300");
+    c.header("X-Content-Type-Options", "nosniff");
+    return c.json(recordedHistory());
+  });
   app.get("/judge", limitAttempts(60), async (c) => {
     c.header("Cache-Control", "no-store");
+    c.header(
+      "Link",
+      '</judge/replay>; rel="alternate"; type="application/json"; title="Historical testnet replay"',
+    );
     try {
       if (now() >= refreshAt || !previous) {
         inflight ??= read()
@@ -61,6 +72,7 @@ export function judgeRoutes(read = checkRun, now = Date.now) {
       if (!previous) throw Error("Evidence unavailable");
       return c.json({
         status: previous.historical.basis === "archive" ? "verified" : "reconstructed",
+        replay: "/judge/replay",
         ...previous,
       });
     } catch (error) {

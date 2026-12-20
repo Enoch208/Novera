@@ -1,3 +1,4 @@
+import { comparisonRoutes } from "./routes/comparison.ts";
 import { judgeRoutes } from "./routes/judge.ts";
 import { eligibilityRoutes } from "./routes/eligibility.ts";
 import type { Lookup } from "./identity/hub.ts";
@@ -17,6 +18,7 @@ export function createApi(
   const app = new Hono<{ Bindings: HttpBindings }>();
   app.get("/api/health", (c) => c.json({ status: "ok" }));
   app.route("/", judgeRoutes());
+  app.route("/", comparisonRoutes(webOrigin));
   app.route("/", createAuthRoutes(webOrigin, auth));
   app.route("/", eligibilityRoutes(webOrigin, auth, lookup, checkout?.profile));
   app.route("/", createCheckoutRoutes(webOrigin, auth, checkout));

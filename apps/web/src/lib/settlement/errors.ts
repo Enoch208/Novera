@@ -34,6 +34,7 @@ const messages: Record<string, string> = {
   CAMPAIGN_ENDED: "This offer has ended.",
   BUDGET_EXHAUSTED: "All the rewards for this offer are taken.",
   TERMS_CHANGED: "The offer has changed. Reopen the link to review the new terms.",
+  ME_ID_INACTIVE: "This ME ID is inactive on Hub testnet. Check its status before trying again.",
   ME_ID_MISSING: "This wallet isn’t linked to an ME ID. Use a linked account.",
   ME_ID_MISMATCH: "The link to your ME ID could not be verified. Check the account in your wallet.",
   ME_ID_UNAVAILABLE: "We couldn’t check ME ID. No payment was requested.",

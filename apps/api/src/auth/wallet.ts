@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { verifyMessage, type Address } from "viem";
 import { createSiweMessage } from "viem/siwe";
-import { walletChallengeInput, walletProofInput } from "@novera/protocol";
+import {
+  comparisonMessage,
+  signInStatement,
+  walletChallengeInput,
+  walletProofInput,
+} from "@novera/protocol";
 
 const lifetimeMs = 5 * 60_000;
 const maxPending = 1_024;
@@ -11,6 +16,7 @@ export class AuthCapacityError extends Error {}
 interface PendingChallenge {
   address: Address;
   message: string;
+  statement: string;
   expiresAt: number;
 }
 
@@ -28,7 +34,7 @@ export function createWalletChallenges(webOrigin: string) {
   const domain = url.host;
   const pending = new Map<string, PendingChallenge>();
 
-  function issue(origin: string | undefined, input: unknown) {
+  function issue(origin: string | undefined, input: unknown, statement = signInStatement) {
     if (origin !== webOrigin) throw new Error("Sign-in origin is not allowed.");
     const { address, chainId } = walletChallengeInput.parse(input);
     const now = Date.now();
@@ -40,28 +46,36 @@ export function createWalletChallenges(webOrigin: string) {
 
     const nonce = randomBytes(24).toString("hex");
     const expiresAt = new Date(now + lifetimeMs);
-    const message = createSiweMessage({
-      address,
-      chainId,
-      domain,
-      uri: webOrigin,
-      version: "1",
-      nonce,
-      statement: "Sign in to Novera. This request does not authorize a transaction.",
-      issuedAt: new Date(now),
-      expirationTime: expiresAt,
-    });
-    pending.set(nonce, { address, message, expiresAt: expiresAt.getTime() });
+    const message =
+      statement !== signInStatement
+        ? comparisonMessage(statement, webOrigin, address, chainId, nonce, expiresAt.toISOString())
+        : createSiweMessage({
+            address,
+            chainId,
+            domain,
+            uri: webOrigin,
+            version: "1",
+            nonce,
+            statement,
+            issuedAt: new Date(now),
+            expirationTime: expiresAt,
+          });
+    pending.set(nonce, { address, message, statement, expiresAt: expiresAt.getTime() });
     return { nonce, message, expiresAt: expiresAt.toISOString() };
   }
 
-  async function verify(origin: string | undefined, input: unknown) {
+  async function verify(origin: string | undefined, input: unknown, statement = signInStatement) {
     if (origin !== webOrigin) return null;
     const proof = walletProofInput.safeParse(input);
     if (!proof.success) return null;
     const { nonce, signature, address, chainId } = proof.data;
     const challenge = pending.get(nonce);
-    if (!challenge || challenge.address !== address || challenge.expiresAt <= Date.now()) {
+    if (
+      !challenge ||
+      challenge.statement !== statement ||
+      challenge.address !== address ||
+      challenge.expiresAt <= Date.now()
+    ) {
       return null;
     }
 

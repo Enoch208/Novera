@@ -5,6 +5,7 @@ export const routes = {
   merchant: "/merchant",
   orders: "/orders",
   rewards: "/earn/rewards",
+  identity: "/earn/identity",
   explore: "/explore",
   launch: "/signup?intent=sell",
   start: "/signup",

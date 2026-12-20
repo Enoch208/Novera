@@ -22,12 +22,14 @@ const linked = z.object({
       .min(1)
       .max(512)
       .refine((v) => v.trim() === v && !/\p{Cc}/u.test(v)),
+    status: z.enum(["DID_STATUS_ACTIVE", "DID_STATUS_INACTIVE"]),
     address: account,
     subAccount: account,
   }),
 });
 const record = z.union([linked, z.object({ hasMeId: z.literal(false), info: z.null() })]);
-export type Eligibility = "linked" | "missing" | "mismatch" | "malformed" | "unavailable";
+export type Eligibility =
+  "linked" | "inactive" | "missing" | "mismatch" | "malformed" | "unavailable";
 export type Lookup = (wallet: Address) => Promise<Eligibility>;
 
 async function connect(): Promise<Hub> {
@@ -64,6 +66,7 @@ export function hubResolver(open: () => Promise<Hub> = connect, timeout = 8000):
       controller.signal.throwIfAborted();
       const link = record.parse(await identity.getMeIdBySubAccount(sub, "hub"));
       if (!link.hasMeId) return { status: "missing" };
+      if (link.info.status !== "DID_STATUS_ACTIVE") return { status: "inactive" };
       const { did, address, subAccount } = link.info;
       if (
         subAccount !== sub ||
@@ -79,6 +82,7 @@ export function hubResolver(open: () => Promise<Hub> = connect, timeout = 8000):
         const result = record.parse(raw);
         if (
           !result.hasMeId ||
+          result.info.status !== "DID_STATUS_ACTIVE" ||
           result.info.did !== did ||
           result.info.address !== address ||
           result.info.subAccount !== sub

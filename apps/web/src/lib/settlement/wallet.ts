@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getAddress, toHex, type Address, type Hex } from "viem";
 import { createSiweMessage, parseSiweMessage } from "viem/siwe";
-import { metaEarthTestnetId } from "@novera/protocol";
+import { comparisonMessage, signInStatement, metaEarthTestnetId } from "@novera/protocol";
 import { walletAddress, bytes, type Deployment } from "./offer";
 
 export class CheckoutIssue extends Error {}
@@ -27,13 +27,14 @@ export function rejected(error: unknown) {
 }
 export async function request(
   path: string,
-  options: { body?: object; key?: string; csrf?: string; consent?: boolean } = {},
+  options: { body?: object; key?: string; csrf?: string; consent?: boolean | "lookup" } = {},
 ): Promise<unknown> {
   const headers: Record<string, string> = {};
   if (options.body) headers["content-type"] = "application/json";
   if (options.csrf) headers["X-CSRF-Token"] = options.csrf;
   if (options.key) headers["Idempotency-Key"] = options.key;
-  if (options.consent) headers["X-ME-ID-Consent"] = "checkout";
+  if (options.consent)
+    headers["X-ME-ID-Consent"] = options.consent === "lookup" ? "lookup" : "checkout";
   const response = await fetch("/api/settlement/" + path, {
     headers,
     cache: "no-store",
@@ -96,8 +97,23 @@ const challenge = z.object({
   expiresAt: z.iso.datetime(),
 });
 export type Session = z.infer<typeof authSession>;
-export function checkChallenge(input: unknown, app: Deployment, address: Address) {
+export function checkChallenge(
+  input: unknown,
+  app: Deployment,
+  address: Address,
+  statement = signInStatement,
+) {
   const { message, nonce, expiresAt } = challenge.parse(input);
+  if (statement !== signInStatement) {
+    const expires = Date.parse(expiresAt);
+    if (
+      expires <= Date.now() ||
+      expires > Date.now() + 330000 ||
+      message !== comparisonMessage(statement, app.origin, address, app.chainId, nonce, expiresAt)
+    )
+      throw new CheckoutIssue("INVALID_CHALLENGE");
+    return { message, nonce, expires };
+  }
   const { issuedAt } = parseSiweMessage(message);
   const expirationTime = new Date(expiresAt);
   if (
@@ -113,13 +129,13 @@ export function checkChallenge(input: unknown, app: Deployment, address: Address
         uri: app.origin,
         version: "1",
         nonce,
-        statement: "Sign in to Novera. This request does not authorize a transaction.",
+        statement,
         issuedAt,
         expirationTime,
       })
   )
     throw new CheckoutIssue("INVALID_CHALLENGE");
-  return { message, nonce };
+  return { message, nonce, expires: expirationTime.getTime() };
 }
 export async function signIn(
   app: Deployment,

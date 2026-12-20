@@ -6,7 +6,7 @@ import { hubLookup } from "../src/identity/hub.ts";
 const signer = privateKeyToAccount(generatePrivateKey());
 const sub = "me1" + "a".repeat(38);
 const main = "me1" + "b".repeat(38);
-const info = { did: "opaque-example", address: main, subAccount: sub };
+const info = { status: "DID_STATUS_ACTIVE", did: "opaque-example", address: main, subAccount: sub };
 const ok = { hasMeId: true, info };
 const missing = { hasMeId: false, info: null };
 function fixture() {
@@ -32,6 +32,8 @@ it("checks all three Hub records for the authenticated signer", async () => {
 });
 it.each([
   [missing, "missing"],
+  [{ hasMeId: true, info: { ...info, status: "DID_STATUS_INACTIVE" } }, "inactive"],
+  [{ hasMeId: true, info: { ...info, status: "future" } }, "malformed"],
   [{ hasMeId: true, info: null }, "malformed"],
   [{ hasMeId: true, info: { ...info, did: " " } }, "malformed"],
   [{ hasMeId: true, info: { ...info, subAccount: main } }, "mismatch"],

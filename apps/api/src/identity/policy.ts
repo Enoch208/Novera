@@ -43,6 +43,11 @@ export function identityPolicy(
     // A participant may diagnose their own lookup, never another wallet's record.
     if (current && (result.status === "malformed" || result.status === "linked"))
       throw new CheckoutError(503, "ME_ID_MALFORMED");
+    if (result.status === "inactive")
+      throw new CheckoutError(
+        current ? 403 : 409,
+        current ? "ME_ID_INACTIVE" : "ENROLLMENT_CHANGED",
+      );
     if (result.status === "missing" || result.status === "mismatch") {
       if (!current) throw new CheckoutError(409, "ENROLLMENT_CHANGED");
       throw new CheckoutError(

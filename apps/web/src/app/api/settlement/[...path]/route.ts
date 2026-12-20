@@ -3,7 +3,7 @@ import { getDeployment } from "@/lib/settlement/offers-server";
 import type { NextRequest } from "next/server";
 
 const post =
-  /^(?:auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|referrals\/[A-Za-z0-9_-]{32}\/activity|orders\/(?:quote|0x[\da-fA-F]{64}\/(?:ready|proof(?:\/revoke)?))|transactions)$/;
+  /^(?:identity\/(?:challenge|compare)|auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|referrals\/[A-Za-z0-9_-]{32}\/activity|orders\/(?:quote|0x[\da-fA-F]{64}\/(?:ready|proof(?:\/revoke)?))|transactions)$/;
 const get =
   /^(?:me\/(?:attempts(?:\/(?:fund|pay)(?:\/0x[\da-fA-F]{64})?)?|settlement(?:\.csv)?|links(?:\/0x[\da-fA-F]{64})?|dashboard\/(?:seller|buyer|referrer))|orders\/0x[\da-fA-F]{64}\/history|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|refund|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
 const cookie = "__Host-novera_session";
@@ -38,7 +38,8 @@ async function relay(request: NextRequest, ctx: { params: Promise<{ path: string
     return fail(403, "INVALID_ORIGIN");
   const headers = new Headers({ accept: "application/json" });
   const token = request.cookies.get(cookie)?.value;
-  if (token && /^[a-f0-9]{64}$/.test(token)) headers.set("cookie", cookie + "=" + token);
+  if (!path.startsWith("identity/") && token && /^[a-f0-9]{64}$/.test(token))
+    headers.set("cookie", cookie + "=" + token);
   for (const key of ["X-CSRF-Token", "Idempotency-Key", "X-ME-ID-Consent"]) {
     const value = request.headers.get(key);
     if (value) headers.set(key, value);

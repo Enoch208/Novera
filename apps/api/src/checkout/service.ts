@@ -590,6 +590,9 @@ export function createCheckout({
             deposit: c.deposit,
             kept: c.metrics.finalized,
             refunded: c.metrics.refunded,
+            fundedAtBlock: c.fundedAtBlock,
+            activity: c.activity,
+            metrics: c.metrics,
           }))
         : [];
     const orders = data.orders

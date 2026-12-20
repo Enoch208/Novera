@@ -7,6 +7,20 @@ import { assertWallet, browserWallet, request, type Session } from "./wallet";
 
 const role = z.enum(["seller", "buyer", "referrer"]);
 export type Role = z.infer<typeof role>;
+const count = z.int().nonnegative();
+const metrics = z.object({
+  paid: count,
+  pickedUp: count,
+  finalized: count,
+  refunded: count,
+  cancelled: count,
+  expired: count,
+  buyerWithdrawals: count,
+  sellerWithdrawals: count,
+  rewardWithdrawals: count,
+  retainedSales: amount,
+  rewardSpend: amount,
+});
 const campaign = z
   .object({
     campaignId: hash,
@@ -17,13 +31,24 @@ const campaign = z
     earned: amount,
     reclaimed: amount,
     deposit: amount,
-    kept: z.int().nonnegative(),
-    refunded: z.int().nonnegative(),
+    kept: count,
+    refunded: count,
+    fundedAtBlock: amount,
+    activity: z.object({ optInOpens: count, optInStarts: count }).nullable(),
+    metrics,
   })
   .refine(
     (c) =>
+      c.metrics.finalized === c.kept &&
+      c.metrics.refunded === c.refunded &&
+      c.metrics.rewardSpend === c.earned &&
+      (c.kept === 0
+        ? c.earned === "0" && c.metrics.retainedSales === "0"
+        : BigInt(c.earned) > 0n && BigInt(c.earned) % BigInt(c.kept) === 0n) &&
+      c.kept + c.refunded <= c.metrics.pickedUp &&
+      c.metrics.pickedUp + c.metrics.cancelled + c.metrics.expired <= c.metrics.paid &&
       BigInt(c.deposit) ===
-      BigInt(c.available) + BigInt(c.reserved) + BigInt(c.earned) + BigInt(c.reclaimed),
+        BigInt(c.available) + BigInt(c.reserved) + BigInt(c.earned) + BigInt(c.reclaimed),
   );
 const order = z.object({
   orderId: hash,

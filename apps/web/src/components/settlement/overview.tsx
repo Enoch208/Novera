@@ -279,7 +279,7 @@ export function OverviewPage({ role }: { role: Role }) {
                 )}
                 {role !== "seller" && <Orders data={data} />}
                 {role === "seller" && data.campaigns.length > 0 && (
-                  <MerchantReport session={session} />
+                  <MerchantReport session={session} data={data} />
                 )}
                 {recovery}
               </ProductPage>

@@ -353,6 +353,14 @@ for (const [mode, scenario, width] of [
           assert.equal(operator.count(), 0);
           await deposits.click();
           await operator.page.getByText("Campaign report", { exact: true }).click();
+          await operator.wait("0 of 1 paid");
+          const rate = operator.page
+            .locator("dt")
+            .filter({ hasText: "Sales per reward unit" })
+            .locator("..")
+            .locator("dd");
+          assert.equal(await rate.innerText(), "—");
+          await operator.page.getByText("Activity and withdrawals", { exact: true }).click();
           const download = operator.page.waitForEvent("download");
           await operator.click("Download CSV");
           const csv = await readFile(await (await download).path(), "utf8");
@@ -364,6 +372,7 @@ for (const [mode, scenario, width] of [
           const row = csv.trim().split("\n").at(-1)?.split(",");
           const count = scenario === "refund" ? "1" : "0";
           assert.deepEqual(row?.slice(9, 12), [count, count, "1"]);
+          await operator.wait(count + " of " + count + " visits");
           await operator.page.getByRole("link", { name: "Manage offer", exact: true }).click();
           await operator.wait("Reserved rewards stay with open orders.");
           await operator.page.locator("main a[href='/merchant']").click();
@@ -513,6 +522,19 @@ for (const [mode, scenario, width] of [
             assert.equal(referrer.count(), 1);
             assert.equal(await rpc.getBalance({ address }), 20n * evmUnitsPerUmec);
           }
+          await operator.page.locator("main a[href='/merchant']").first().click();
+          await operator.page.getByText("Campaign report", { exact: true }).click();
+          await operator.wait(scenario === "finalize" ? "1 of 1 paid" : "0 of 1 paid");
+          assert.equal(await rate.innerText(), scenario === "finalize" ? "10×" : "—");
+          await operator.page.getByText("Activity and withdrawals", { exact: true }).click();
+          const metric = (label: string) =>
+            operator.page.getByText(label, { exact: true }).locator("..").locator("dd").innerText();
+          assert.equal(await metric("Rewards withdrawn"), scenario === "finalize" ? "1" : "0");
+          assert.equal(await metric("Refunds withdrawn"), scenario === "finalize" ? "0" : "1");
+          assert.equal(
+            await metric("Reward per kept order"),
+            scenario === "finalize" ? "2 umec" : "—",
+          );
           await operator.page.getByRole("button", { name: /^Sign out/ }).click();
           await operator.wait("Connect your wallet");
           assert.equal(await operator.page.getByText("Payment details").count(), 0);

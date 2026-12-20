@@ -9,6 +9,7 @@
   "scripts": {
     "dev:api": "pnpm --filter @novera/api dev",
     "check:me": "node packages/protocol/scripts/check-me.ts",
+    "check:settlement": "pnpm contracts:build && node packages/protocol/scripts/check-settlement.ts",
     "contracts:build": "pnpm --filter @novera/contracts build",
     "contracts:test": "pnpm --filter @novera/contracts test",
     "typecheck": "pnpm --recursive typecheck",

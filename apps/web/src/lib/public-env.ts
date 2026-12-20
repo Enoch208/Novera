@@ -1,0 +1,9 @@
+import { parsePublicEnv } from "./env";
+
+export const publicEnv = parsePublicEnv({
+  NEXT_PUBLIC_CHAIN_ID: process.env.NEXT_PUBLIC_CHAIN_ID ?? "31337",
+  NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8741",
+  NEXT_PUBLIC_PROTOCOL_ADDRESS: process.env.NEXT_PUBLIC_PROTOCOL_ADDRESS,
+  NEXT_PUBLIC_DEMO_TOKEN_ADDRESS: process.env.NEXT_PUBLIC_DEMO_TOKEN_ADDRESS,
+  NEXT_PUBLIC_REOWN_PROJECT_ID: process.env.NEXT_PUBLIC_REOWN_PROJECT_ID,
+});

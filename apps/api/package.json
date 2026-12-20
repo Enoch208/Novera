@@ -10,7 +10,7 @@
   "dependencies": {
     "@hono/node-server": "2.1.13",
     "@novera/protocol": "workspace:*",
-    "hono": "4.13.13",
+    "hono": "4.13.16",
     "viem": "2.57.4",
     "zod": "4.6.6"
   }

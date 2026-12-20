@@ -1,1 +1,8 @@
 pnpm-lock.yaml
+apps/web/.next
+apps/web/next-env.d.ts
+packages/market-contracts/out
+packages/market-contracts/cache
+packages/market-contracts/broadcast
+indexer/.envio
+indexer/pnpm-lock.yaml

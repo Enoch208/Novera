@@ -1,3 +1,26 @@
 packages:
   - apps/*
   - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - unrs-resolver
+
+# AppKit's postinstall checks release versions. All AppKit packages are pinned.
+ignoredBuiltDependencies:
+  - "@reown/appkit"
+
+overrides:
+  "fast-uri@<3.1.9": 3.1.9
+  "follow-redirects@<1.16.2": 1.16.2
+  "@walletconnect/jsonrpc-ws-connection>ws": 7.5.14
+  "viem>ws": 8.23.0
+  "semver@>=6 <6.3.2": 6.3.2
+  "semver@>=7 <7.8.6": 7.8.6
+  "@reown/appkit-wallet>zod": 4.6.7
+  "@base-org/account>@coinbase/cdp-sdk": 1.65.0
+  "@x402/core": 2.34.0
+  "@x402/evm": 2.34.0
+  "@x402/extensions": 2.34.0
+  "@x402/svm": 2.34.0

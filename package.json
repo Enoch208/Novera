@@ -13,15 +13,30 @@
     "check:settlement": "pnpm contracts:build && node packages/protocol/scripts/check-settlement.ts",
     "contracts:build": "pnpm --filter @novera/contracts build",
     "contracts:test": "pnpm --filter @novera/contracts test",
-    "typecheck": "pnpm --recursive typecheck",
+    "typecheck": "tsc --noEmit && pnpm --recursive typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "dev": "pnpm dev:web",
+    "dev:web": "pnpm --filter @novera/web dev",
+    "dev:market": "pnpm --filter @novera/market-api dev",
+    "build": "pnpm --recursive build",
+    "check:market": "pnpm market:build && node scripts/check-market.ts",
+    "market:build": "pnpm --filter @novera/market-contracts build",
+    "market:test": "pnpm --filter @novera/market-contracts test",
+    "market:abi": "pnpm --filter @novera/market-contracts abi",
+    "lint:market": "eslint apps/web apps/market-api packages/market-protocol packages/market-contracts packages/sdk"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "24.19.4",
+    "eslint": "10.12.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.13.0",
     "prettier": "3.9.10",
     "typescript": "5.9.3",
+    "typescript-eslint": "8.71.1",
     "vitest": "5.0.3"
   }
 }

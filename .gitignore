@@ -35,3 +35,15 @@ packages/contracts/broadcast/
 # Local checkout database and journal files
 *.sqlite
 *.sqlite-*
+
+# Web builds, local uploads and contract artifacts
+.next/
+next-env.d.ts
+.vercel/
+apps/market-api/storage/
+packages/market-contracts/out/
+packages/market-contracts/cache/
+packages/market-contracts/broadcast/
+packages/market-contracts/deployments/
+indexer/.envio/
+indexer/envio-env.d.ts

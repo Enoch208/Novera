@@ -3,7 +3,11 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 
-export async function withAnvil(chainId: number, exercise: (port: number) => Promise<void>) {
+export async function withAnvil(
+  chainId: number,
+  exercise: (port: number) => Promise<void>,
+  hardfork: "paris" | "cancun" = "paris",
+) {
   // Only connect to a freshly launched loopback node. No wallet or environment secrets are needed.
   const node = spawn(
     "anvil",
@@ -18,7 +22,7 @@ export async function withAnvil(chainId: number, exercise: (port: number) => Pro
       "--chain-id",
       String(chainId),
       "--hardfork",
-      "paris",
+      hardfork,
     ],
     { stdio: ["ignore", "pipe", "inherit"] },
   );

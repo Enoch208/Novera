@@ -141,7 +141,7 @@ for (const [mode, scenario, width] of [
         app = createApi(origin, checkout, () => Promise.resolve("linked"));
         try {
           const errors: string[] = [];
-          async function participant(wallet: PrivateKeyAccount) {
+          async function participant(wallet: PrivateKeyAccount, withWallet = true) {
             const page = await browser.newPage({
               viewport: { width, height: width === 1440 ? 940 : 844 },
               isMobile: width < 768,
@@ -215,21 +215,22 @@ for (const [mode, scenario, width] of [
               if (decision !== "pay") await rpc.mine({ blocks: 1 });
               return hash;
             });
-            await page.addInitScript(() => {
-              const bridge = globalThis as unknown as Bridge;
-              Object.defineProperty(globalThis, "ethereum", {
-                value: {
-                  on: () => undefined,
-                  removeListener: () => undefined,
-                  request: async (input: unknown) => {
-                    const result = await bridge.requestFixture(input);
-                    if (result && typeof result === "object" && "rejected" in result)
-                      throw Object.assign(Error("Declined"), { code: 4001 });
-                    return result;
+            if (withWallet)
+              await page.addInitScript(() => {
+                const bridge = globalThis as unknown as Bridge;
+                Object.defineProperty(globalThis, "ethereum", {
+                  value: {
+                    on: () => undefined,
+                    removeListener: () => undefined,
+                    request: async (input: unknown) => {
+                      const result = await bridge.requestFixture(input);
+                      if (result && typeof result === "object" && "rejected" in result)
+                        throw Object.assign(Error("Declined"), { code: 4001 });
+                      return result;
+                    },
                   },
-                },
+                });
               });
-            });
             const wait = (label: string) =>
               page.getByText(label, { exact: false }).first().waitFor();
             const click = async (label: string) => {
@@ -347,6 +348,33 @@ for (const [mode, scenario, width] of [
           await returning.wait("Recommend an offer");
           assert.equal(returning.page.url(), invite);
           assert.equal(returning.count(), 0);
+          if (scenario === "cancel") {
+            const external = await participant(buyer, false);
+            await external.page.goto(url + "?campaign=extra#tracking");
+            await external.click("Check eligibility");
+            await external.wait("Open in your wallet browser");
+            assert.equal(await external.copy("Copy page link"), url);
+            assert.equal(external.count(), 0);
+            assert(!external.connected());
+          }
+          async function checkRepeat(link: string, expected: string) {
+            const repeat = await participant(buyer);
+            await repeat.page.goto(link);
+            await repeat.consent();
+            await repeat.click("Check eligibility");
+            await repeat.wait(expected);
+            await repeat.wait("No new payment was requested");
+            assert.equal(
+              await repeat.page.getByRole("button", { name: /^(Pay |Check eligibility)/ }).count(),
+              0,
+            );
+            assert.equal(await repeat.page.locator("main a[href^='/orders/']").count(), 0);
+            await repeat.page.getByRole("link", { name: "View your orders", exact: true }).click();
+            await repeat.page.waitForURL(origin+"/orders");
+            await repeat.page.locator("main a[href^='/orders/']").first().waitFor();
+            assert.equal(repeat.page.url(), origin + "/orders");
+            assert.equal(repeat.count(), 0);
+          }
           await customer.page.goto(url);
           await customer.wait("Review your order");
           await checkPreview(customer, false);
@@ -495,6 +523,8 @@ for (const [mode, scenario, width] of [
           );
           await customer.click("Refresh order");
           await customer.wait("Ready for pickup");
+          if (scenario === "keeper" || scenario === "cancel")
+            await checkRepeat(url, "A previous order is still open");
           await shop.click("Review budget");
           await shop.wait("Reserved");
           const balance = async (label: string, expected: string) => {
@@ -503,26 +533,32 @@ for (const [mode, scenario, width] of [
           };
           await balance("Available", "8");
           await balance("Reserved", "2");
-          await shop.click("Close offer");
-          await shop.wait("Approve closure");
-          assert.equal(shop.count(), 1);
-          shop.approve("close");
-          await shop.click("Approve closure");
-          await shop.wait("Offer closed");
-          await shop.click("Reclaim 8 umec");
-          await shop.wait("Approve reclaim");
-          shop.approve("reclaimAvailable");
-          await shop.click("Approve reclaim");
-          await shop.wait("Reclaimed budget");
-          await balance("Reclaimed", "8");
-          await balance("Reserved", "2");
-          await shop.click("Withdraw 8 umec");
-          await shop.wait("Approve withdrawal");
-          shop.approve("withdraw");
-          await shop.click("Approve withdrawal");
-          await shop.page.getByText("Withdrawal history (1)", { exact: true }).click();
-          assert.match(await shop.copy("Copy withdrawal"), /^0x[0-9a-fA-F]{64}$/);
-          assert.equal(await rpc.getBalance({ address }), 22n * evmUnitsPerUmec);
+          async function closeAndWithdraw(amount: "8" | "10") {
+            await shop.click("Close offer");
+            await shop.wait("Approve closure");
+            assert.equal(shop.count(), 1);
+            shop.approve("close");
+            await shop.click("Approve closure");
+            await shop.wait("Offer closed");
+            await shop.click("Reclaim " + amount + " umec");
+            await shop.wait("Approve reclaim");
+            shop.approve("reclaimAvailable");
+            await shop.click("Approve reclaim");
+            await shop.wait("Reclaimed budget");
+            await balance("Reclaimed", amount);
+            await balance("Reserved", amount === "8" ? "2" : "0");
+            await shop.click("Withdraw " + amount + " umec");
+            await shop.wait("Approve withdrawal");
+            shop.approve("withdraw");
+            await shop.click("Approve withdrawal");
+            await shop.page.getByText("Withdrawal history (1)", { exact: true }).click();
+            assert.match(await shop.copy("Copy withdrawal"), /^0x[0-9a-fA-F]{64}$/);
+            assert.equal(
+              await rpc.getBalance({ address }),
+              (amount === "8" ? 22n : 0n) * evmUnitsPerUmec,
+            );
+          }
+          if (scenario !== "cancel") await closeAndWithdraw("8");
           if (scenario === "refund") {
             await customer.page.getByRole("link", { name: "View order", exact: true }).click();
             await customer.click("Confirm pickup");
@@ -587,13 +623,19 @@ for (const [mode, scenario, width] of [
               await customer.click("Approve cancellation");
             }
             await customer.wait("Refund credit");
-            assert.equal(await rpc.getBalance({ address }), 22n * evmUnitsPerUmec);
+            assert.equal(
+              await rpc.getBalance({ address }),
+              (scenario === "cancel" ? 30n : 22n) * evmUnitsPerUmec,
+            );
             await customer.click("Withdraw refund");
             await customer.wait("Approve withdrawal");
             customer.approve("withdraw");
             await customer.click("Approve withdrawal");
             await customer.wait("Refund withdrawn");
-            assert.equal(await rpc.getBalance({ address }), 2n * evmUnitsPerUmec);
+            assert.equal(
+              await rpc.getBalance({ address }),
+              (scenario === "cancel" ? 10n : 2n) * evmUnitsPerUmec,
+            );
           } else {
             await customer.click("Confirm pickup");
             await customer.wait("I received my item");
@@ -641,12 +683,29 @@ for (const [mode, scenario, width] of [
             await customer.wait("Sale finalized");
           }
           await shop.click("Refresh budget");
-          if (mode === "wallet") await shop.wait("Reclaim 2 umec");
+          if (scenario === "cancel") {
+            await shop.wait("10 umec available");
+            await balance("Available", "10");
+            await balance("Reserved", "0");
+            const previous = await customer.page
+              .getByRole("link", { name: "View order", exact: true })
+              .getAttribute("href");
+            assert(previous && origin + previous === operator.page.url());
+            await customer.click("Review offer again");
+            await customer.wait("5 rewards left");
+            assert.equal(customer.page.url(), url);
+            await customer.click("Check eligibility");
+            await customer.wait("Eligible");
+            assert.equal(customer.count(), 4);
+            await customer.page.goto(origin + previous);
+            await customer.click("Connect wallet");
+            await closeAndWithdraw("10");
+          } else if (mode === "wallet") await shop.wait("Reclaim 2 umec");
           else await shop.wait("Sale proceeds");
           await balance("Reserved", "0");
-          await balance("Available", mode === "wallet" ? "2" : "0");
+          await balance("Available", mode === "wallet" && scenario !== "cancel" ? "2" : "0");
           await balance("Earned by referrers", mode === "wallet" ? "0" : "2");
-          if (scenario !== "refund")
+          if (scenario !== "refund" && scenario !== "cancel")
             await customer.page.getByRole("link", { name: "View order", exact: true }).click();
           await customer.wait("Share receipt");
           const history = customer.page.getByText("Transaction history", { exact: true });
@@ -758,6 +817,30 @@ for (const [mode, scenario, width] of [
             await rpc.getTransactionCount({ address: buyer.address }),
             scenario === "keeper" ? 2 : 3,
           );
+          if (scenario === "keeper") {
+            // A second funded offer and different referrer still share the same shop lock.
+            const second = await participant(seller);
+            await second.page.goto(origin + "/merchant/new");
+            await second.click("Review funding");
+            await second.consent();
+            await second.click("Connect and review fees");
+            await second.wait("Ready to fund");
+            second.approve("fund");
+            await second.click("Fund offer · 10 umec");
+            await second.wait("Funding confirmed");
+            const secondOffer = await second.copy("Copy invitation");
+            assert.notEqual(secondOffer, invite);
+            const partner = await participant(account());
+            await partner.page.goto(secondOffer);
+            await partner.consent();
+            await partner.click("Get my link");
+            await partner.wait("Your recommendation link");
+            const otherLink = await partner.copy("Copy buyer link");
+            assert.notEqual(otherLink, url);
+            await checkRepeat(otherLink, "already rewarded a purchase linked to your ME ID");
+            assert.equal(await rpc.getTransactionCount({ address: buyer.address }), 2);
+            assert.equal(await rpc.getBalance({ address }), 10n * evmUnitsPerUmec);
+          }
           assert.deepEqual(errors, []);
           process.stdout.write(
             JSON.stringify({

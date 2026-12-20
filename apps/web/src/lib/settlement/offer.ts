@@ -44,6 +44,15 @@ export const terms = deployment.extend({
   fundingReceipt,
 });
 export type OfferTerms = z.infer<typeof terms>;
+export const offerPhoto = (item: string) =>
+  item === "Jollof & grilled chicken"
+    ? {
+        src: "/demo/products/jollof.webp",
+        width: 700,
+        height: 561,
+        alt: "Jollof rice, grilled chicken and plantain",
+      }
+    : null;
 export type Intent =
   | { kind: "fund"; draft: OfferDraft }
   | { kind: "enroll"; offer: OfferTerms }

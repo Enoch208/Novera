@@ -271,9 +271,37 @@ for (const [mode, scenario, width] of [
           await shop.click("Check status");
           await shop.wait("Funding confirmed");
           assert.equal(await shop.copy("Copy invitation"), invite);
+          async function checkPreview(view: typeof referrer, invitation: boolean) {
+            const metadata = async (name: string) =>
+              view.page
+                .locator('meta[property="og:' + name + '"]')
+                .first()
+                .getAttribute("content");
+            const title = await metadata("title");
+            assert.equal(
+              title,
+              (invitation ? "Recommend " : "") + "Jollof & grilled chicken · 20 umec · Novera",
+            );
+            const description = await metadata("description");
+            assert(
+              description &&
+                description.includes("2 umec") &&
+                description.includes("ME Hub testnet"),
+            );
+            assert.equal(await metadata("image"), origin + "/demo/products/jollof.webp");
+            for (const privateText of [
+              "Campus Kitchen",
+              seller.address,
+              buyer.address,
+              source.address,
+            ]) {
+              assert(!(title + description).toLowerCase().includes(privateText.toLowerCase()));
+            }
+            assert(!view.connected());
+          }
           await referrer.page.goto(invite);
           await referrer.wait("Recommend an offer");
-          assert(!referrer.connected());
+          await checkPreview(referrer, true);
           await referrer.consent();
           await referrer.click("Get my link");
           await referrer.wait("Your recommendation link");
@@ -285,7 +313,7 @@ for (const [mode, scenario, width] of [
           assert.equal((await qr.body()).subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
           await customer.page.goto(url);
           await customer.wait("Review your order");
-          assert(!customer.connected());
+          await checkPreview(customer, false);
           await customer.consent();
           if (scenario === "refund") {
             await customer.page.getByText("Network and privacy", { exact: true }).click();

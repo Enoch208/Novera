@@ -1,8 +1,9 @@
 import "server-only";
+import type { Metadata } from "next";
 import { cache } from "react";
 import { getAddress } from "viem";
 import { referralCode } from "@novera/protocol";
-import { config, hash, terms, type Deployment, type OfferTerms } from "./offer";
+import { config, hash, terms, money, offerPhoto, type Deployment, type OfferTerms } from "./offer";
 import { read } from "./reader";
 import { record } from "./record";
 
@@ -45,3 +46,47 @@ export const getOffer = cache(async (kind: "pay" | "enroll", token: string): Pro
     return { status: "unavailable" };
   }
 });
+
+// Link unfurlers use the same cached public read as the dashboard. Keep
+// recipient identifiers and pickup instructions out of the preview.
+export async function offerMetadata(kind: "pay" | "enroll", token: string): Promise<Metadata> {
+  const data = await getOffer(kind, token);
+  const buyer = kind === "pay";
+  const offer = data.status === "ok" ? data.offer : null;
+  const title = offer
+    ? (buyer ? "" : "Recommend ") + offer.item + " · " + money(offer.price) + " · Novera"
+    : (buyer ? "Review an offer" : "Recommend an offer") + " · Novera";
+  const description =
+    (offer?.available
+      ? buyer
+        ? "Pickup offer with a " + money(offer.reward) + " referral reward."
+        : "Earn " +
+          money(offer.reward) +
+          " for a qualifying first purchase after the return window."
+      : "Check current availability on Novera.") + " ME Hub testnet · No real funds.";
+  const image = offerPhoto(offer?.item ?? "") ?? {
+    src: "/icon.png",
+    width: 192,
+    height: 192,
+    alt: "Novera",
+  };
+  const images =
+    data.status === "ok"
+      ? [
+          {
+            url: new URL(image.src, data.deployment.origin).href,
+            width: image.width,
+            height: image.height,
+            alt: image.alt,
+          },
+        ]
+      : [];
+  return {
+    title,
+    description,
+    robots: { index: false, follow: false },
+    referrer: "no-referrer",
+    openGraph: { title, description, siteName: "Novera", type: "website", images },
+    twitter: { card: "summary", title, description, images },
+  };
+}

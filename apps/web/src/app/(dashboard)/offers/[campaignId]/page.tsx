@@ -1,9 +1,9 @@
 import { PublicOffer } from "@/components/settlement/public-offer";
-export const metadata = {
-  title: "Recommend an offer · Novera",
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
-export default async function Invite({ params }: { params: Promise<{ campaignId: string }> }) {
+import { offerMetadata } from "@/lib/settlement/offers-server";
+type Props = { params: Promise<{ campaignId: string }> };
+export async function generateMetadata({ params }: Props) {
+  return offerMetadata("enroll", (await params).campaignId);
+}
+export default async function Invite({ params }: Props) {
   return <PublicOffer kind="enroll" token={(await params).campaignId} />;
 }

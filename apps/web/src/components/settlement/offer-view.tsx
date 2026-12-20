@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   duration,
   money,
+  offerPhoto,
   short,
   when,
   type Deployment,
@@ -35,19 +36,19 @@ export function OfferView({
       ? "Share your link"
       : "Recommend an offer";
   const reward = money(offer.reward);
-  const photo = offer.item === "Jollof & grilled chicken";
+  const photo = offerPhoto(offer.item);
   return (
     <ProductPage title={title}>
       <Card className="max-w-3xl space-y-5">
         <div className="flex items-center gap-3 sm:gap-4">
           {photo && (
             <Image
-              src="/demo/products/jollof.webp"
-              width={700}
-              height={561}
+              src={photo.src}
+              width={photo.width}
+              height={photo.height}
               priority
               className="h-auto w-20 sm:w-28"
-              alt="Jollof rice, grilled chicken and plantain"
+              alt={photo.alt}
             />
           )}
           <div className="min-w-0">

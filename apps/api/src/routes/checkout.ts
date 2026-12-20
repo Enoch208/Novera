@@ -1,3 +1,4 @@
+import { merchantCsv } from "../ledger/csv.ts";
 import QRCode from "qrcode";
 import {
   campaignIdInput,
@@ -73,6 +74,13 @@ export function createCheckoutRoutes(
     z.strictObject({}).parse(await c.req.json());
     return c.json(await c.var.checkout.enroll(c.var.wallet, c.var.key, campaignId));
   });
+  app.post("/api/referrals/:code/activity", ...writes, async (c) => {
+    const code = referralCode.parse(c.req.param("code"));
+    const { event } = z
+      .strictObject({ consent: z.literal(true), event: z.enum(["open", "checkoutStarted"]) })
+      .parse(await c.req.json());
+    return c.json(await c.var.checkout.recordActivity(c.var.wallet, c.var.key, code, event));
+  });
   app.post("/api/orders/quote", ...writes, consent, async (c) => {
     const input = quoteInput.parse(await c.req.json());
     return c.json(await c.var.checkout.quote(c.var.wallet, c.var.key, input));
@@ -103,6 +111,16 @@ export function createCheckoutRoutes(
   app.get("/api/me/settlement", ...reads, async (c) => {
     if (!c.var.checkout.statement) return c.json({ error: "LEDGER_UNAVAILABLE" }, 503);
     return c.json(await c.var.checkout.statement(c.var.wallet));
+  });
+  app.get("/api/me/settlement.csv", ...reads, async (c) => {
+    if (!c.var.checkout.statement) return c.json({ error: "LEDGER_UNAVAILABLE" }, 503);
+    const report = await c.var.checkout.statement(c.var.wallet);
+    if (report.campaigns.length === 0) return c.json({ error: "NO_MERCHANT_CAMPAIGNS" }, 403);
+    return c.body(merchantCsv(report), 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="novera-testnet-campaigns.csv"',
+      "X-Content-Type-Options": "nosniff",
+    });
   });
   app.get("/api/transactions/:id", ...reads, async (c) => {
     return c.json(

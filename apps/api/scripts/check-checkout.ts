@@ -13,6 +13,7 @@ import {
   createTestClient,
   defineChain,
   http,
+  keccak256,
   publicActions,
   walletActions,
   type Abi,
@@ -22,6 +23,7 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import { foundry } from "viem/chains";
 import { withAnvil } from "../../../scripts/anvil.ts";
 import { createApi } from "../src/app.ts";
+import { reconcile } from "../src/ledger/sync.ts";
 import { settlementReader } from "../src/checkout/chain.ts";
 import { createCheckout } from "../src/checkout/service.ts";
 
@@ -69,7 +71,9 @@ async function login(base: string, wallet: PrivateKeyAccount) {
       headers: { cookie, "x-csrf-token": csrfToken },
       signal: AbortSignal.timeout(10_000),
     });
-    const result = await response.json();
+    const result = response.headers.get("content-type")?.startsWith("text/csv")
+      ? await response.text()
+      : await response.json();
     assert.equal(response.status, status, path + " " + JSON.stringify(result));
     assert.equal(response.headers.get("cache-control"), "no-store");
     return result as T;
@@ -129,7 +133,17 @@ await withAnvil(chain.id, async (port) => {
     settlementReader(transport, address, buyer.address)(),
     /SETTLEMENT_MISMATCH/,
   );
+  const code = await client.getCode({ address });
+  assert(code);
+  const pin = {
+    contract: address,
+    signer: signer.address,
+    codeHash: keccak256(code),
+    deployment: deployment.transactionHash,
+    deploymentBlock: String(deployment.blockNumber),
+  };
   const checkout = createCheckout({
+    ledger: () => reconcile({ pin, transport, path: ":memory:", confirmations: 1 }),
     webOrigin: origin,
     transport,
     address,
@@ -248,6 +262,22 @@ await withAnvil(chain.id, async (port) => {
     }
     const a = await campaign("Coffee", recommend);
     const b = await campaign("Tea", other);
+    const activity = "referrals/" + a.code + "/activity";
+    const opened = { consent: true, event: "open" };
+    const started = { consent: true, event: "checkoutStarted" };
+    await order(activity, "no-consent", { event: "open" }, 400);
+    await order(activity, "wrong-consent", { ...opened, consent: false }, 400);
+    await order(activity, "wrong-event", { ...opened, event: "paid" }, 400);
+    await order(activity, "wrong-actor", { ...opened, wallet: owner.address }, 400);
+    await merchant(activity, "own-campaign", opened, 403);
+    await recommend(activity, "own-referral", opened, 403);
+    await Promise.all([
+      order(activity, "activity-a", opened),
+      order(activity, "activity-b", opened),
+    ]);
+    await order(activity, "activity-a", opened);
+    await order(activity, "activity-a", started, 409);
+    await order(activity, "activity-c", started);
     const first = await order<Quote>("orders/quote", "quote-first", a);
     assert.equal(first.permit.referrer, referrer.address);
     const firstPath = "orders/" + first.permit.orderId;
@@ -401,6 +431,43 @@ await withAnvil(chain.id, async (port) => {
     assert.equal(reclaim.method, "reclaimAvailable");
     await submit(owner, reclaim.transaction);
     assert.equal((await merchant.get<Budget>(campaignPath)).reclaimed, "10");
+    type Statement = Awaited<ReturnType<NonNullable<Checkout["statement"]>>>;
+    const report = await merchant.get<Statement>("me/settlement");
+    assert.equal(report.campaigns.length, 2);
+    const [coffee, tea] = report.campaigns;
+    assert(coffee && tea);
+    assert.deepEqual(coffee.activity, { optInOpens: 1, optInStarts: 1 });
+    assert.deepEqual(tea.activity, { optInOpens: 0, optInStarts: 0 });
+    assert.equal(coffee.metrics.buyerWithdrawals, 1);
+    assert.equal(coffee.metrics.rewardCostPerKeptOrder, null);
+    assert.equal(tea.metrics.rewardWithdrawals, 1);
+    assert.equal(tea.metrics.sellerWithdrawals, 1);
+    assert.equal(report.metrics.paid, 2);
+    assert.equal(report.metrics.finalized, 1);
+    assert.deepEqual(report.metrics.retainedSalesPerRewardUnit, {
+      numerator: "20",
+      denominator: "2",
+    });
+    assert.equal((await fetch(base + "/api/me/settlement.csv")).status, 401);
+    await order.get("me/settlement.csv", 403);
+    const csv = await merchant.get<string>("me/settlement.csv");
+    const lines = csv.trim().split("\r\n");
+    assert.equal(lines.length, 3);
+    const [fields, firstRow, secondRow] = lines;
+    assert(fields && firstRow && secondRow);
+    assert(lines.every((line) => line.split(",").length === fields.split(",").length));
+    assert(firstRow.includes(",1,1,1,1,0,0,1,0,1,0,0,0,0,,,"));
+    assert(secondRow.includes(",0,0,1,1,0,0,0,1,0,1,1,20,2,2/1,20/2,"));
+    for (const hidden of [
+      a.code,
+      b.code,
+      buyer.address,
+      owner.address,
+      referrer.address,
+      alternative.address,
+      first.permit.orderId,
+    ])
+      assert(!csv.includes(hidden));
     console.log(
       JSON.stringify({
         network: "local-anvil",

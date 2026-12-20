@@ -72,10 +72,11 @@ export function createCheckout({
 }: Options) {
   const chainId = metaEarthTestnetId;
   const client = transport && createPublicClient({ transport, cacheTime: 0 });
-  const statement = ledger && statementReader(ledger, address);
   const domain = permitDomain(chainId, address);
   if (identity && identity.contract !== address) throw new RangeError("Wrong ME ID deployment.");
   const store = openCheckoutStore(path, chainId, address, !!identity);
+  const statement =
+    ledger && statementReader(ledger, address, (id, height) => store.activity(id, height));
   const profile = identity ? "meId" : "wallet";
   const mode = eligibilityMode[profile];
   const merchant = (offer: Offer) =>
@@ -268,6 +269,28 @@ export function createCheckout({
       available: !unavailable,
       reason: unavailable,
     };
+  }
+
+  function recordActivity(
+    wallet: Address,
+    key: string,
+    code: string,
+    event: "open" | "checkoutStarted",
+  ) {
+    return store.once({ wallet, key, operation: "activity", input: { code, event } }, async () => {
+      const { campaignId, referrer } = store.referral(code);
+      const offer = store.campaign(campaignId);
+      if (wallet === referrer || wallet === offer.owner)
+        throw new CheckoutError(403, "SELF_REFERRAL");
+      const { blockNumber, unavailable } = await inspect(offer);
+      if (unavailable && event === "checkoutStarted") throw new CheckoutError(409, unavailable);
+      return () => {
+        // Recheck the link after the network round trip in case of re-enrollment.
+        store.referral(code);
+        store.observe(campaignId, wallet, event, blockNumber);
+        return { accepted: true };
+      };
+    });
   }
 
   function quote(buyer: Address, key: string, input: QuoteInput) {
@@ -481,6 +504,7 @@ export function createCheckout({
     prepare,
     enroll,
     referralUrl,
+    recordActivity,
     resolve,
     quote,
     track,

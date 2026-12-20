@@ -1,5 +1,5 @@
 import type { Intent } from "./receipts.ts";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Address, Hex } from "viem";
 
@@ -43,6 +43,16 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       scope TEXT, code TEXT, campaign TEXT NOT NULL, referrer TEXT NOT NULL,
       PRIMARY KEY(scope, code), UNIQUE(scope, campaign, referrer),
       FOREIGN KEY(scope, campaign) REFERENCES campaigns(scope, id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS pilot_salts (
+      scope TEXT, campaign TEXT, salt BLOB NOT NULL, PRIMARY KEY(scope,campaign),
+      FOREIGN KEY(scope,campaign) REFERENCES campaigns(scope,id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS pilot_activity (
+      scope TEXT, campaign TEXT, visitor TEXT, event TEXT CHECK(event IN ('open','checkoutStarted')),
+      height INTEGER NOT NULL, observedUtc TEXT NOT NULL,
+      PRIMARY KEY(scope,campaign,visitor,event),
+      FOREIGN KEY(scope,campaign) REFERENCES pilot_salts(scope,campaign)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS quotes (
       scope TEXT, id TEXT, code TEXT NOT NULL, buyer TEXT NOT NULL, nonce TEXT NOT NULL,
@@ -164,6 +174,31 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
     campaign,
     referral,
     identityLink,
+    // Each event is a voluntary observation, deduplicated across all links
+    // to this offer. No wallet, identity record or referral code goes in the event.
+    observe(id: Hex, wallet: Address, event: "open" | "checkoutStarted", height: bigint) {
+      db.prepare("INSERT OR IGNORE INTO pilot_salts VALUES (?,?,randomblob(32))").run(scope, id);
+      const salt = db
+        .prepare("SELECT salt FROM pilot_salts WHERE scope=? AND campaign=?")
+        .get(scope, id)?.salt;
+      if (!(salt instanceof Uint8Array)) throw new CheckoutError(503, "ACTIVITY_UNAVAILABLE");
+      const visitor = createHmac("sha256", salt).update(wallet.toLowerCase()).digest("hex");
+      db.prepare(
+        `INSERT INTO pilot_activity VALUES(?,?,?,?,?,?)
+        ON CONFLICT(scope,campaign,visitor,event) DO NOTHING`,
+      ).run(scope, id, visitor, event, height, new Date().toISOString());
+    },
+    activity(id: Hex, through: bigint) {
+      const row = db
+        .prepare(
+          `SELECT count(*) FILTER(WHERE event='open') AS optInOpens,
+        count(*) FILTER(WHERE event='checkoutStarted') AS optInStarts
+        FROM pilot_activity WHERE scope=? AND campaign=? AND height<=?`,
+        )
+        .get(scope, id, through);
+      if (!row) throw new CheckoutError(503, "ACTIVITY_UNAVAILABLE");
+      return { optInOpens: Number(row.optInOpens), optInStarts: Number(row.optInStarts) };
+    },
     verifyKey(pin: Hex) {
       db.prepare("INSERT OR IGNORE INTO tag_keys VALUES(?,?)").run(scope, pin);
       const row = db.prepare("SELECT pin FROM tag_keys WHERE scope=?").get(scope);

@@ -10,6 +10,7 @@ type Campaign = {
   campaignId: Hex;
   owner: Address;
   termsHash: Hex;
+  fundedAtBlock: bigint;
   deposit: bigint;
   available: bigint;
   reserved: bigint;
@@ -88,6 +89,7 @@ export function project(address: Address, logs: Mined[]) {
           campaignId,
           owner,
           termsHash,
+          fundedAtBlock: log.blockNumber,
           deposit,
           available: deposit,
           reserved: 0n,

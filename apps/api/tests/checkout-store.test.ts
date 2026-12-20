@@ -89,3 +89,24 @@ it("keeps a single payout link across restarts, scoped to chain and contract", a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("counts one consenting wallet per activity and offer through the confirmed block", () => {
+  const store = openCheckoutStore(":memory:", 400, contract);
+  try {
+    const a = offer.campaignId;
+    const b = id(4);
+    store.saveCampaign(offer, id(3));
+    store.saveCampaign({ ...offer, campaignId: b }, id(5));
+    store.observe(a, wallet, "open", 101n);
+    store.observe(a, wallet, "open", 102n);
+    store.observe(a, wallet, "checkoutStarted", 103n);
+    store.observe(a, referrer, "open", 104n);
+    store.observe(b, wallet, "open", 105n);
+    expect(store.activity(a, 100n)).toEqual({ optInOpens: 0, optInStarts: 0 });
+    expect(store.activity(a, 102n)).toEqual({ optInOpens: 1, optInStarts: 0 });
+    expect(store.activity(a, 105n)).toEqual({ optInOpens: 2, optInStarts: 1 });
+    expect(store.activity(b, 105n)).toEqual({ optInOpens: 1, optInStarts: 0 });
+  } finally {
+    store.close();
+  }
+});

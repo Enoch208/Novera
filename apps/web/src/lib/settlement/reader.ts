@@ -35,14 +35,20 @@ const result = z.object({
 });
 
 // Never forward browser headers, wallet sessions or upstream error text.
-async function read(path: string, timeout: number) {
+export function apiUrl(path: string) {
   const origin = new URL(process.env.NOVERA_API_ORIGIN ?? "http://127.0.0.1:8740");
   if (
     origin.protocol !== "https:" &&
     !(origin.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname))
   )
     throw Error("Invalid public API origin");
-  return fetch(new URL(path, origin.origin), {
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\"))
+    throw Error("Invalid API path");
+  return new URL(path, origin.origin);
+}
+
+export async function read(path: string, timeout: number) {
+  return fetch(apiUrl(path), {
     cache: "no-store",
     credentials: "omit",
     redirect: "error",

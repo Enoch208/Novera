@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 const post =
   /^(?:auth\/(?:challenge|verify|session|sign-out)|campaigns\/(?:prepare|0x[\da-fA-F]{64}\/links)|referrals\/[A-Za-z0-9_-]{32}\/activity|orders\/(?:quote|0x[\da-fA-F]{64}\/(?:ready|proof(?:\/revoke)?))|transactions)$/;
 const get =
-  /^(?:me\/(?:attempts|settlement(?:\.csv)?|links|dashboard\/(?:seller|buyer|referrer))|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|refund|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
+  /^(?:me\/(?:attempts(?:\/(?:fund|pay)(?:\/0x[\da-fA-F]{64})?)?|settlement(?:\.csv)?|links|dashboard\/(?:seller|buyer|referrer))|(?:campaigns|orders|transactions|transactions\/preflight\/(?:fund|pay|confirmPickup|cancel|expirePickup|finalize|refund|withdraw|close|reclaimAvailable))\/0x[\da-fA-F]{64})$/;
 const cookie = "__Host-novera_session";
 const safeHeaders = {
   "Cache-Control": "private, no-store",
@@ -24,7 +24,11 @@ async function relay(request: NextRequest, ctx: { params: Promise<{ path: string
   const search = request.nextUrl.search;
   if (
     (request.method !== "GET" && !isPost) ||
-    (search && !(path === "me/links" && /^\?before=0x[\da-fA-F]{64}$/.test(search))) ||
+    (search &&
+      !(
+        ["me/links", "me/attempts/fund", "me/attempts/pay"].includes(path) &&
+        /^\?before=0x[\da-fA-F]{64}$/.test(search)
+      )) ||
     !(isPost ? post : get).test(path)
   )
     return fail(404, "UNKNOWN_PATH");

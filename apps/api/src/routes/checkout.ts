@@ -143,6 +143,18 @@ export function createCheckoutRoutes(
       return c.json(c.var.checkout[path](c.var.wallet, before));
     });
   }
+  const recoverable = z.enum(["fund", "pay"]);
+  app.get("/api/me/attempts/:operation", ...reads, (c) => {
+    const operation = recoverable.parse(c.req.param("operation"));
+    const { before } = z.strictObject({ before: campaignIdInput.optional() }).parse(c.req.query());
+    return c.json(c.var.checkout.recoveryList(c.var.wallet, operation, before));
+  });
+  app.get("/api/me/attempts/:operation/:id", limitAttempts(30), authorize, async (c) => {
+    if (new URL(c.req.url).search) return c.json({ error: "INVALID_REQUEST" }, 400);
+    const operation = recoverable.parse(c.req.param("operation"));
+    const id = campaignIdInput.parse(c.req.param("id"));
+    return c.json(await c.var.checkout.recover(c.var.wallet, operation, id));
+  });
   app.get("/api/me/dashboard/:role", ...reads, async (c) => {
     const role = z.enum(["seller", "buyer", "referrer"]).parse(c.req.param("role"));
     return c.json(await c.var.checkout.dashboard(c.var.wallet, role));

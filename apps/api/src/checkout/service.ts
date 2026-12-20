@@ -38,7 +38,7 @@ import {
 } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { checkRetry, simulate } from "./preflight.ts";
-import { reconcileTransaction } from "./receipts.ts";
+import { checkoutHash, reconcileTransaction, verifyCall } from "./receipts.ts";
 import { action, campaignActions, orderView } from "./orders.ts";
 import type { ReadSnapshot, Snapshot } from "./chain.ts";
 import { CheckoutError, openCheckoutStore, type Offer } from "./store.ts";
@@ -534,6 +534,34 @@ export function createCheckout({
     };
   }
 
+  async function recover(wallet: Address, operation: "fund" | "pay", id: Hex) {
+    const intent = store.intent(id, wallet, operation);
+    if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    const { blockNumber } = await read();
+    // Prefer the canonical event over a submitted, replaced or unrelated wallet hash.
+    const eventHash = await checkoutHash(client, address, intent, blockNumber);
+    const hash = eventHash ?? store.latestSubmission(id);
+    const result = hash ? await verifyCall(client, address, hash, intent, blockNumber) : null;
+    const depth = result && "confirmations" in result ? result.confirmations : null;
+    return {
+      chainId,
+      contract: address,
+      mode: profile,
+      wallet,
+      operation,
+      id,
+      value: intent.value,
+      block: String(blockNumber),
+      hash: hash ?? null,
+      requiredConfirmations: confirmations,
+      confirmations: depth,
+      status:
+        depth !== null && BigInt(depth) < BigInt(confirmations)
+          ? ("confirming" as const)
+          : (result?.status ?? ("unseen" as const)),
+    };
+  }
+
   async function dashboard(wallet: Address, role: "seller" | "buyer" | "referrer") {
     if (!statement) throw new CheckoutError(503, "LEDGER_UNAVAILABLE");
     const data = await statement(wallet);
@@ -756,6 +784,17 @@ export function createCheckout({
     preflight,
     actions(wallet: Address, before?: Hex) {
       return { chainId, contract: address, mode: profile, ...store.actions(wallet, before) };
+    },
+    recover,
+    recoveryList(wallet: Address, operation: "fund" | "pay", before?: Hex) {
+      return {
+        chainId,
+        contract: address,
+        mode: profile,
+        wallet,
+        operation,
+        ...store.attempts(wallet, before, operation),
+      };
     },
     attempts(wallet: Address, before?: Hex) {
       return { chainId, contract: address, mode: profile, ...store.attempts(wallet, before) };

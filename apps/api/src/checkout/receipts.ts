@@ -195,26 +195,37 @@ export async function reconcileTransaction(
       }
       return { ...original, hash: intent.hash };
     }
-    const [funded, paid] = settlementEvents;
-    const fromBlock = BigInt(intent.fromBlock);
-    // Signed checkout permits last at most two minutes. Bound the RPC query
-    // even for an old order and keep the status unknown if no event matches.
-    const toBlock = head < fromBlock + 1499n ? head : fromBlock + 1499n;
-    if (fromBlock <= toBlock) {
-      const range = { address: contract, fromBlock, toBlock };
-      const events =
-        intent.operation === "fund"
-          ? await client.getLogs({ ...range, event: funded, args: { campaignId: intent.id } })
-          : await client.getLogs({ ...range, event: paid, args: { orderId: intent.id } });
-      const matches = events.filter((event) => !event.removed);
-      if (matches.length > 1) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
-      const hash = matches[0]?.transactionHash;
-      if (hash && hash !== intent.hash) {
-        const replacement = await verifyCall(client, contract, hash, intent, head);
-        if (replacement.status === "confirmed")
-          return { ...replacement, submittedHash: intent.hash, hash };
-      }
+    const hash = await checkoutHash(client, contract, intent, head);
+    if (hash && hash !== intent.hash) {
+      const replacement = await verifyCall(client, contract, hash, intent, head);
+      if (replacement.status === "confirmed")
+        return { ...replacement, submittedHash: intent.hash, hash };
     }
   }
   return { ...original, hash: intent.hash };
+}
+
+// A tab can close before a wallet returns a hash. Find only the event for
+// this permit. Callers must verify the complete transaction and receipt.
+export async function checkoutHash(
+  client: PublicClient,
+  contract: Address,
+  intent: Intent & { fromBlock: string },
+  head: bigint,
+) {
+  const [funded, paid] = settlementEvents;
+  const fromBlock = BigInt(intent.fromBlock);
+  // Signed checkout permits last at most two minutes. Bound the RPC query
+  // even for an old order and keep the status unknown if no event matches.
+  const toBlock = head < fromBlock + 1499n ? head : fromBlock + 1499n;
+  if (fromBlock <= toBlock) {
+    const range = { address: contract, fromBlock, toBlock };
+    const events =
+      intent.operation === "fund"
+        ? await client.getLogs({ ...range, event: funded, args: { campaignId: intent.id } })
+        : await client.getLogs({ ...range, event: paid, args: { orderId: intent.id } });
+    const matches = events.filter((event) => !event.removed);
+    if (matches.length > 1) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+    return matches[0]?.transactionHash;
+  }
 }

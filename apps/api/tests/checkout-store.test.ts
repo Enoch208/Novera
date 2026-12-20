@@ -136,6 +136,9 @@ it("pages checkout recovery by wallet and deployment without disclosing signed d
     const attempts = store.attempts(wallet);
     expect(attempts.items).toHaveLength(25);
     expect(attempts.next).toBe(id(3));
+    expect(store.attempts(wallet, undefined, "fund")).toEqual(attempts);
+    expect(store.attempts(wallet, undefined, "pay").items).toEqual([]);
+    expect(store.attempts(wallet, id(3), "fund").items.map((i) => i.id)).toEqual([id(2), id(1)]);
     expect(store.attempts(wallet, id(3)).items.map((i) => i.id)).toEqual([id(2), id(1)]);
     expect(store.attempts(referrer, id(3)).items).toHaveLength(0);
     expect(store.links(referrer).next).toBe(id(3));

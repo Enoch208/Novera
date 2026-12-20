@@ -297,18 +297,28 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
     },
     // A signed permit or submitted hash is only an attempt. The wallet can
     // recover it during an RPC outage without promoting it to a confirmed sale.
-    attempts(wallet: Address, before?: Hex) {
+    attempts(wallet: Address, before?: Hex, operation?: Intent["operation"]) {
       const rows = db
         .prepare(
           `SELECT i.id,i.operation,i.campaignId,i.value,c.item,p.deadline,t.trackingId,t.hash
         FROM intents i JOIN campaigns c ON c.scope=i.scope AND c.id=i.campaignId
         LEFT JOIN prepared_calls p ON p.scope=i.scope AND p.intent=i.id
         LEFT JOIN tracking t ON t.rowid=(SELECT max(rowid) FROM tracking WHERE scope=i.scope AND intent=i.id)
-        WHERE i.scope=? AND i.wallet=? AND (? IS NULL OR i.rowid <
-          (SELECT rowid FROM intents WHERE scope=i.scope AND wallet=i.wallet AND id=?))
+        WHERE i.scope=? AND i.wallet=? AND (? IS NULL OR i.operation=?)
+        AND (? IS NULL OR i.rowid < (SELECT rowid FROM intents WHERE scope=i.scope
+          AND wallet=i.wallet AND id=? AND (? IS NULL OR operation=?)))
         ORDER BY i.rowid DESC LIMIT 26`,
         )
-        .all(scope, wallet, before ?? null, before ?? null);
+        .all(
+          scope,
+          wallet,
+          operation ?? null,
+          operation ?? null,
+          before ?? null,
+          before ?? null,
+          operation ?? null,
+          operation ?? null,
+        );
       const items = rows.slice(0, 25).map((row) => ({
         id: row.id as Hex,
         operation: row.operation as Intent["operation"],
@@ -355,6 +365,12 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         .get(scope, id, wallet, operation);
       if (!row) throw new CheckoutError(404, "INTENT_UNKNOWN");
       return row as Intent & { fromBlock: string };
+    },
+    latestSubmission(intentId: Hex) {
+      const row = db
+        .prepare("SELECT hash FROM tracking WHERE scope=? AND intent=? ORDER BY rowid DESC LIMIT 1")
+        .get(scope, intentId);
+      return row?.hash as Hex | undefined;
     },
     track(id: Hex, hash: Hex, trackingId: Hex) {
       db.prepare(

@@ -236,6 +236,8 @@ await withAnvil(chain.id, async (port) => {
       assert.equal(receipt.status, "confirmed");
       assert.equal(receipt.hash, hash);
     }
+    type Recovery = Awaited<ReturnType<Checkout["recover"]>>;
+    type Attempts = ReturnType<Checkout["recoveryList"]>;
     const endsAt = String((await client.getBlock()).timestamp + 3600n);
     async function campaign(item: string, enroll: typeof recommend) {
       const body = {
@@ -254,9 +256,19 @@ await withAnvil(chain.id, async (port) => {
       await simulate(merchant, "fund", draft.terms.campaignId, draft.transaction);
       const funded = await submit(owner, draft.transaction);
       const id = draft.terms.campaignId;
+      const recovery = "me/attempts/fund/" + id;
+      const confirming = await merchant.get<Recovery>(recovery);
+      assert.equal(confirming.status, "confirming");
+      assert.equal(confirming.hash, funded.transactionHash);
+      assert.equal(confirming.confirmations, "1");
+      await recommend.get(recovery, 404);
+      await merchant.get("me/attempts/pay/" + id, 404);
       const waiting = await enroll(route, "enroll-" + item, {}, 409);
       assert.deepEqual(waiting, { error: "AWAITING_FUNDING" });
       await client.mine({ blocks: 1 });
+      const confirmed = await merchant.get<Recovery>(recovery);
+      assert.equal(confirmed.status, "confirmed");
+      assert.equal(confirmed.hash, funded.transactionHash);
       const budgetBeforeTracking = await merchant.get<Budget>("campaigns/" + id);
       assert.equal(budgetBeforeTracking.fundingReceipt?.transaction, funded.transactionHash);
       assert.equal(budgetBeforeTracking.fundingReceipt.confirmations, "2");
@@ -331,6 +343,23 @@ await withAnvil(chain.id, async (port) => {
     const first = await order<Quote>("orders/quote", "quote-first", a);
     assert.equal(first.permit.referrer, referrer.address);
     const firstPath = "orders/" + first.permit.orderId;
+    const recoveryPath = "me/attempts/pay/" + first.permit.orderId;
+    const unsubmitted = await order.get<Recovery>(recoveryPath);
+    assert.equal(unsubmitted.status, "unseen");
+    assert.equal(unsubmitted.hash, null);
+    assert.equal(unsubmitted.confirmations, null);
+    await order.get(recoveryPath + "?wallet=" + buyer.address, 400);
+    await other.get(recoveryPath, 404);
+    await merchant.get(recoveryPath, 404);
+    await order.get("me/attempts/withdraw", 400);
+    const history = await order.get<Attempts>("me/attempts/pay");
+    assert.equal(history.wallet, buyer.address);
+    assert.deepEqual(
+      history.items.map((i) => i.id),
+      [first.permit.orderId],
+    );
+    assert.equal((await order.get<Attempts>("me/attempts/fund")).items.length, 0);
+    assert.equal((await merchant.get<Attempts>("me/attempts/fund")).items.length, 2);
     const campaignPath = "campaigns/" + first.permit.campaignId;
     assert.equal((await order.get<Order>(firstPath)).status, "awaitingPayment");
     const flight = "transactions/preflight/pay/" + first.permit.orderId;
@@ -376,7 +405,11 @@ await withAnvil(chain.id, async (port) => {
       (await other.get<ReturnType<Checkout["attempts"]>>("me/attempts")).items.length,
       0,
     );
+    assert.equal((await order.get<Recovery>(recoveryPath)).status, "unseen");
     const payment = await submit(buyer, first.transaction);
+    const replacing = await order.get<Recovery>(recoveryPath);
+    assert.equal(replacing.status, "confirming");
+    assert.equal(replacing.hash, payment.transactionHash);
     assert.equal((await order.get<Order>(firstPath)).confirmationState, "confirming");
     await merchant(firstPath + "/ready", "mark-ready", {}, 409);
     assert.equal((await order.get<{ status: string }>(pendingPath)).status, "confirming");
@@ -386,6 +419,10 @@ await withAnvil(chain.id, async (port) => {
     );
     assert.equal(replacement.status, "confirmed");
     assert.equal(replacement.hash, payment.transactionHash);
+    const checked = await order.get<Recovery>(recoveryPath);
+    assert.equal(checked.status, "confirmed");
+    assert.equal(checked.hash, payment.transactionHash);
+    assert(!JSON.stringify(checked).includes(first.signature));
     assert.equal(replacement.submittedHash, missingHash);
     await track(order, "pay", first.permit.orderId, payment.transactionHash);
     await other.get(firstPath, 404);

@@ -5,6 +5,7 @@ import {
   campaignInput,
   offerDraft,
   transactionInput,
+  transactionOperation,
   quoteInput,
   referralCode,
 } from "@novera/protocol";
@@ -108,7 +109,7 @@ export function createCheckoutRoutes(
     return c.json(await checkout.proof(referralCode.parse(c.req.param("publicId"))));
   });
   const reads = [limitAttempts(180), authorize] as const;
-  for (const path of ["attempts", "links"] as const) {
+  for (const path of ["attempts", "links", "actions"] as const) {
     app.get("/api/me/" + path, ...reads, (c) => {
       const { before } = z
         .strictObject({ before: campaignIdInput.optional() })
@@ -132,20 +133,7 @@ export function createCheckoutRoutes(
   });
   app.get("/api/transactions/preflight/:operation/:id", limitAttempts(30), authorize, async (c) => {
     if (new URL(c.req.url).search) return c.json({ error: "INVALID_REQUEST" }, 400);
-    const operation = z
-      .enum([
-        "fund",
-        "pay",
-        "confirmPickup",
-        "cancel",
-        "expirePickup",
-        "finalize",
-        "refund",
-        "close",
-        "reclaimAvailable",
-        "withdraw",
-      ])
-      .parse(c.req.param("operation"));
+    const operation = transactionOperation.parse(c.req.param("operation"));
     const id = campaignIdInput.parse(c.req.param("id"));
     if (
       (operation === "fund" || operation === "pay") &&

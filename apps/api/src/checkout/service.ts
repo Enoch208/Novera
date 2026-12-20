@@ -383,11 +383,7 @@ export function createCheckout({
     });
   }
 
-  async function preflight(
-    wallet: Address,
-    operation: TransactionInput["operation"] | Parameters<typeof action>[2],
-    id: Hex,
-  ) {
+  async function preflight(wallet: Address, operation: TransactionInput["operation"], id: Hex) {
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     if (operation === "fund" || operation === "pay") {
       const intent = store.intent(id, wallet, operation);
@@ -444,16 +440,44 @@ export function createCheckout({
 
   function track(wallet: Address, key: string, input: TransactionInput) {
     return store.once({ wallet, key, operation: "track", input }, () => {
-      store.intent(input.id, wallet, input.operation);
-      return () => store.track(input.id, input.hash, id());
+      const { operation, id: subject, hash } = input;
+      if (operation === "fund" || operation === "pay") {
+        store.intent(subject, wallet, operation);
+        return () => store.track(subject, hash, id());
+      }
+      if (operation === "close" || operation === "reclaimAvailable") {
+        if (store.campaign(subject).owner !== wallet)
+          throw new CheckoutError(404, "CAMPAIGN_UNKNOWN");
+      } else if (operation !== "withdraw") {
+        const purchase = store.purchase(subject, wallet);
+        if ((operation === "confirmPickup" || operation === "cancel") && purchase.wallet !== wallet)
+          throw new CheckoutError(403, "BUYER_ONLY");
+        if (operation === "refund" && purchase.seller !== wallet)
+          throw new CheckoutError(403, "SELLER_ONLY");
+      }
+      // A wallet may submit its hash while the RPC is still unaware of it.
+      // This reference conveys no payment status or right to a credit.
+      return () => store.trackAction(wallet, operation, subject, hash, id());
     });
   }
 
   async function tracked(wallet: Address, trackingId: Hex) {
-    const intent = store.tracked(trackingId, wallet);
+    const trackedAction = store.trackedAction(trackingId, wallet);
+    const intent = trackedAction ?? store.tracked(trackingId, wallet);
     if (!client) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
     const { blockNumber } = await read();
-    const outcome = await reconcileTransaction(client, address, intent, blockNumber);
+    const expected =
+      "campaignId" in intent
+        ? intent
+        : {
+            ...intent,
+            wallet,
+            value: "0",
+            dataHash: keccak256(
+              action(wallet, address, intent.operation, intent.id).transaction.data,
+            ),
+          };
+    const outcome = await reconcileTransaction(client, address, expected, blockNumber);
     return {
       trackingId,
       operation: intent.operation,
@@ -631,6 +655,9 @@ export function createCheckout({
     quote,
     track,
     preflight,
+    actions(wallet: Address, before?: Hex) {
+      return { chainId, contract: address, mode: profile, ...store.actions(wallet, before) };
+    },
     attempts(wallet: Address, before?: Hex) {
       return { chainId, contract: address, mode: profile, ...store.attempts(wallet, before) };
     },

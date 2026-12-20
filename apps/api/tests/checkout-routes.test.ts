@@ -180,11 +180,42 @@ it("rejects unauthenticated settlement reads and client-supplied transaction fie
     { amount: "10" },
     { wallet: address },
     { hash: "0x11" },
-    { operation: "withdraw" },
+    { operation: "transfer" },
+    { operation: "withdraw", payee: address },
   ]) {
     expect((await post("/api/transactions", { ...input, ...invalid }, headers)).status).toBe(400);
   }
   expect((await post("/api/transactions", input, headers)).status).toBe(404);
+});
+
+it("keeps unverified withdrawal references private and idempotent across retries", async () => {
+  const { post, headers, app } = await client();
+  const path = "/api/transactions";
+  const history = origin + "/api/me/actions";
+  const id = "0x" + "a".repeat(64);
+  const entry = { operation: "withdraw", id, hash: "0x" + "b".repeat(64) };
+  expect((await app.request(history)).status).toBe(401);
+  const first = await post(path, entry, headers);
+  expect(first.status).toBe(200);
+  const tracking = (await first.json()) as { trackingId: string };
+  expect(Object.keys(tracking)).toEqual(["trackingId"]);
+  expect(tracking.trackingId).toMatch(/^0x[0-9a-f]{64}$/);
+  expect(
+    await (await post(path, entry, { ...headers, "idempotency-key": "retry-tracking" })).json(),
+  ).toEqual(tracking);
+  expect((await post(path, { ...entry, hash: id }, headers)).status).toBe(409);
+  const response = await app.request(history, { headers });
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({
+    chainId: 400,
+    mode: "wallet",
+    contract: address,
+    items: [{ ...entry, ...tracking }],
+    next: null,
+  });
+  expect((await app.request(origin + path + "/" + tracking.trackingId, { headers })).status).toBe(
+    503,
+  );
 });
 
 it("requires separate checkout consent before any identity lookup, even on replay", async () => {

@@ -83,8 +83,21 @@ export const campaignIdInput = z
   .string()
   .regex(/^0x[0-9a-fA-F]{64}$/)
   .transform((value) => value.toLowerCase() as Hex);
+export const transactionOperation = z.enum([
+  "fund",
+  "pay",
+  "confirmPickup",
+  "cancel",
+  "expirePickup",
+  "finalize",
+  "refund",
+  "close",
+  "reclaimAvailable",
+  "withdraw",
+]);
+export type SettlementAction = Exclude<z.output<typeof transactionOperation>, "fund" | "pay">;
 export const transactionInput = z.strictObject({
-  operation: z.enum(["fund", "pay"]),
+  operation: transactionOperation,
   id: campaignIdInput,
   hash: campaignIdInput,
 });

@@ -1,4 +1,10 @@
-import { checkoutAbi, metaEarthTestnetId, orderReceipt, settlementEvents } from "@novera/protocol";
+import {
+  type SettlementAction,
+  checkoutAbi,
+  metaEarthTestnetId,
+  orderReceipt,
+  settlementEvents,
+} from "@novera/protocol";
 import {
   encodeFunctionData,
   keccak256,
@@ -14,16 +20,7 @@ import type { Snapshot } from "./chain.ts";
 import { verifyCall } from "./receipts.ts";
 
 type Purchase = ReturnType<ReturnType<typeof openCheckoutStore>["purchase"]>;
-type Action =
-  | "confirmPickup"
-  | "cancel"
-  | "expirePickup"
-  | "refund"
-  | "finalize"
-  | "withdraw"
-  | "close"
-  | "reclaimAvailable";
-export function action(from: Address, to: Address, method: Action, id: Hex) {
+export function action(from: Address, to: Address, method: SettlementAction, id: Hex) {
   const data = encodeFunctionData({ abi: checkoutAbi, functionName: method, args: [id] });
   return { method, transaction: { chainId: metaEarthTestnetId, from, to, value: "0", data } };
 }
@@ -126,7 +123,8 @@ export async function orderView(
   );
   consistent(proof.status === "confirmed");
   const actions: ReturnType<typeof action>[] = [];
-  const allow = (name: Action, source = id) => actions.push(action(wallet, address, name, source));
+  const allow = (name: SettlementAction, source = id) =>
+    actions.push(action(wallet, address, name, source));
   if (receipt.status === "paid") {
     if (timestamp >= purchase.pickupBy) allow("expirePickup");
     else if (wallet === buyer) {

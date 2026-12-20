@@ -1,3 +1,4 @@
+import type { SettlementAction } from "@novera/protocol";
 import type { Intent } from "./receipts.ts";
 import { createHash, createHmac } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -93,6 +94,11 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
       FOREIGN KEY(scope,intent) REFERENCES intents(scope,id)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS intent_tracking ON tracking(scope,intent);
+    CREATE TABLE IF NOT EXISTS action_tracking (
+      scope TEXT,trackingId TEXT,wallet TEXT NOT NULL,operation TEXT NOT NULL,id TEXT NOT NULL,hash TEXT NOT NULL,
+      PRIMARY KEY(scope,trackingId), UNIQUE(scope,wallet,operation,id,hash)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS wallet_actions ON action_tracking(scope,wallet);
     CREATE TABLE IF NOT EXISTS pickup_ready (
       scope TEXT, purchase TEXT, payment TEXT NOT NULL, readyAt TEXT NOT NULL,
       PRIMARY KEY(scope,purchase),FOREIGN KEY(scope,purchase) REFERENCES quotes(scope,id)
@@ -349,6 +355,44 @@ export function openCheckoutStore(path: string, chainId: number, contract: Addre
         .get(scope, id, hash);
       if (!row) throw new CheckoutError(503, "CHECKOUT_UNAVAILABLE");
       return { trackingId: row.trackingId as Hex };
+    },
+    trackAction(wallet: Address, operation: SettlementAction, id: Hex, hash: Hex, trackingId: Hex) {
+      db.prepare(
+        `INSERT INTO action_tracking VALUES(?,?,?,?,?,?)
+        ON CONFLICT(scope,wallet,operation,id,hash) DO NOTHING`,
+      ).run(scope, trackingId, wallet, operation, id, hash);
+      const row = db
+        .prepare(
+          "SELECT trackingId FROM action_tracking WHERE scope=? AND wallet=? AND operation=? AND id=? AND hash=?",
+        )
+        .get(scope, wallet, operation, id, hash);
+      if (!row) throw new CheckoutError(503, "CHECKOUT_UNAVAILABLE");
+      return { trackingId: row.trackingId as Hex };
+    },
+    actions(wallet: Address, before?: Hex) {
+      const rows = db
+        .prepare(
+          `SELECT trackingId,operation,id,hash FROM action_tracking a
+        WHERE scope=? AND wallet=? AND (? IS NULL OR a.rowid <
+          (SELECT rowid FROM action_tracking WHERE scope=a.scope AND wallet=a.wallet AND trackingId=?))
+        ORDER BY a.rowid DESC LIMIT 26`,
+        )
+        .all(scope, wallet, before ?? null, before ?? null);
+      const items = rows.slice(0, 25) as {
+        trackingId: Hex;
+        operation: SettlementAction;
+        id: Hex;
+        hash: Hex;
+      }[];
+      return { items, next: rows.length > 25 ? (items.at(-1)?.trackingId ?? null) : null };
+    },
+    trackedAction(trackingId: Hex, wallet: Address) {
+      return db
+        .prepare(
+          "SELECT operation,id,hash FROM action_tracking WHERE scope=? AND trackingId=? AND wallet=?",
+        )
+        .get(scope, trackingId, wallet) as
+        { operation: SettlementAction; id: Hex; hash: Hex } | undefined;
     },
     tracked(trackingId: Hex, wallet: Address) {
       const row = db

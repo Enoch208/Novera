@@ -1,3 +1,6 @@
+import { verifySettlementCall } from "../ledger/calls.ts";
+import { events as ledgerEvents, uniqueLogs } from "../ledger/project.ts";
+import type { SettlementAction } from "@novera/protocol";
 import { metaEarthTestnetId, settlementEvents } from "@novera/protocol";
 import {
   TransactionNotFoundError,
@@ -21,6 +24,10 @@ export type Intent = {
   termsHash: Hex;
 };
 
+export type ActionIntent = Pick<Intent, "id" | "wallet" | "dataHash" | "value"> & {
+  operation: SettlementAction;
+};
+
 function match(ok: unknown): asserts ok {
   if (!ok) throw new CheckoutError(409, "TRANSACTION_MISMATCH");
 }
@@ -29,7 +36,7 @@ export async function verifyCall(
   client: PublicClient,
   contract: Address,
   hash: Hex,
-  expected: Intent,
+  expected: Intent | ActionIntent,
   head: bigint,
 ) {
   const tx = await client.getTransaction({ hash }).catch((error: unknown) => {
@@ -80,6 +87,18 @@ export async function verifyCall(
     gasPrice: gasPrice == null ? null : String(gasPrice),
   };
   if (receipt.status === "reverted") return { status: "reverted", ...details } as const;
+  if (!("campaignId" in expected)) {
+    match(Object.is(receipt.status, "success"));
+    try {
+      const logs = uniqueLogs(contract, receipt.logs);
+      verifySettlementCall(contract, tx, receipt, logs);
+      const last = logs.at(-1);
+      match(last);
+      return { status: "confirmed", ...details, logIndex: last.logIndex } as const;
+    } catch {
+      throw new CheckoutError(409, "TRANSACTION_MISMATCH");
+    }
+  }
   const logs = receipt.logs.filter(
     (log) =>
       !log.removed &&
@@ -108,16 +127,74 @@ export async function verifyCall(
   return { status: "confirmed", ...details, logIndex: event.logIndex } as const;
 }
 
+// A credit can be withdrawn once and an order can have only one terminal
+// event. Multiple reclaims are legitimate, so never infer a reclaim by ID.
+async function recentAction(
+  client: PublicClient,
+  contract: Address,
+  intent: ActionIntent,
+  head: bigint,
+) {
+  const { operation, id, wallet } = intent;
+  if (operation === "reclaimAvailable") return;
+  const [, , picked, resolved, , withdrawn, ended] = ledgerEvents;
+  const bounds = {
+    address: contract,
+    fromBlock: head > 1499n ? head - 1499n : 0n,
+    toBlock: head,
+    strict: true,
+  } as const;
+  const logs =
+    operation === "confirmPickup"
+      ? await client.getLogs({ ...bounds, event: picked, args: { orderId: id, buyer: wallet } })
+      : operation === "withdraw"
+        ? await client.getLogs({
+            ...bounds,
+            event: withdrawn,
+            args: { allocationId: id, payee: wallet },
+          })
+        : operation === "close"
+          ? await client.getLogs({
+              ...bounds,
+              event: ended,
+              args: { campaignId: id, actor: wallet },
+            })
+          : await client.getLogs({
+              ...bounds,
+              event: resolved,
+              args: { orderId: id, actor: wallet },
+            });
+  const matches = logs.filter((entry) => !entry.removed);
+  if (matches.length > 1) throw new CheckoutError(503, "CHAIN_UNAVAILABLE");
+  return matches[0]?.transactionHash;
+}
+
 // A wallet can reprice a pending transaction. A missing hash alone proves
 // nothing. Look up the original intent and verify the new hash independently.
 export async function reconcileTransaction(
   client: PublicClient,
   contract: Address,
-  intent: Intent & { hash: Hex; fromBlock: string },
+  intent: ((Intent & { fromBlock: string }) | ActionIntent) & { hash: Hex },
   head: bigint,
 ) {
   const original = await verifyCall(client, contract, intent.hash, intent, head);
   if (original.status === "unseen" || original.status === "pending") {
+    if (!("campaignId" in intent)) {
+      const hash = await recentAction(client, contract, intent, head);
+      if (hash && hash !== intent.hash) {
+        try {
+          const replacement = await verifyCall(client, contract, hash, intent, head);
+          if (replacement.status === "confirmed")
+            return { ...replacement, submittedHash: intent.hash, hash };
+        } catch (error) {
+          // A different method or a forwarded call may have resolved the order.
+          // Neither is evidence the tracked wallet submitted this direct call.
+          if (!(error instanceof CheckoutError && error.message === "TRANSACTION_MISMATCH"))
+            throw error;
+        }
+      }
+      return { ...original, hash: intent.hash };
+    }
     const [funded, paid] = settlementEvents;
     const fromBlock = BigInt(intent.fromBlock);
     // Signed checkout permits last at most two minutes. Bound the RPC query

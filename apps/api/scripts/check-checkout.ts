@@ -386,6 +386,20 @@ await withAnvil(chain.id, async (port) => {
       error: "REWARD_PENDING",
     });
 
+    const actionTracking = async (session: typeof order, operation: string, id: Hex, hash: Hex) => {
+      const input = { operation, id, hash };
+      const { trackingId } = await session<Tracking>("transactions", "action-" + hash, input);
+      const path = "transactions/" + trackingId;
+      const view = await session.get<{ status: string; operation: string; hash: Hex; id: Hex }>(
+        path,
+      );
+      assert.equal(view.status, "confirming");
+      assert.equal(view.operation, operation);
+      assert.equal(view.hash, hash);
+      assert.equal(view.id, id);
+      await (session === merchant ? order : merchant).get(path, 404);
+      return path;
+    };
     const execute = async (
       session: typeof order,
       wallet: PrivateKeyAccount,
@@ -397,9 +411,40 @@ await withAnvil(chain.id, async (port) => {
       assert(call, method + " unavailable");
       const target = ("0x" + call.transaction.data.slice(-64)) as Hex;
       await simulate(session, method, target, call.transaction);
-      return submit(wallet, call.transaction);
+      const mined = await submit(wallet, call.transaction);
+      await actionTracking(session, method, target, mined.transactionHash);
+      return mined;
     };
-    await execute(order, buyer, firstPath, "confirmPickup");
+    const waitingPickup = await order<Tracking>("transactions", "unknown-pickup", {
+      operation: "confirmPickup",
+      id: first.permit.orderId,
+      hash: missingHash,
+    });
+    const pickupRoute = "transactions/" + waitingPickup.trackingId;
+    assert.equal((await order.get<{ status: string }>(pickupRoute)).status, "unseen");
+    const pickup = await execute(order, buyer, firstPath, "confirmPickup");
+    const repriced = await order.get<{ status: string; submittedHash: Hex; hash: Hex }>(
+      pickupRoute,
+    );
+    assert.equal(repriced.status, "confirming");
+    assert.equal(repriced.hash, pickup.transactionHash);
+    assert.equal(repriced.submittedHash, missingHash);
+    const wrongAction = {
+      operation: "cancel",
+      id: first.permit.orderId,
+      hash: pickup.transactionHash,
+    };
+    await merchant("transactions", "wrong-buyer", wrongAction, 403);
+    const wrongTracking = await order<Tracking>("transactions", "wrong-method", wrongAction);
+    assert.deepEqual(await order.get("transactions/" + wrongTracking.trackingId, 409), {
+      error: "TRANSACTION_MISMATCH",
+    });
+    const submitted = await order.get<ReturnType<Checkout["actions"]>>("me/actions");
+    assert(
+      submitted.items.some(
+        (item) => item.operation === "confirmPickup" && item.hash === pickup.transactionHash,
+      ),
+    );
     assert.deepEqual((await order.get<Order>(firstPath)).actions, []);
     await execute(merchant, owner, firstPath, "refund");
     assert.equal((await merchant.get<Budget>(campaignPath)).available, "10");
@@ -548,12 +593,34 @@ await withAnvil(chain.id, async (port) => {
     assert(close);
     assert.equal(close.method, "close");
     await simulate(merchant, "close", first.permit.campaignId, close.transaction);
-    await submit(owner, close.transaction);
+    const closed = await submit(owner, close.transaction);
+    const closing = await actionTracking(
+      merchant,
+      "close",
+      first.permit.campaignId,
+      closed.transactionHash,
+    );
     const reclaim = (await merchant.get<Budget>(campaignPath)).actions[0];
     assert(reclaim);
     assert.equal(reclaim.method, "reclaimAvailable");
     await simulate(merchant, "reclaimAvailable", first.permit.campaignId, reclaim.transaction);
-    await submit(owner, reclaim.transaction);
+    const reclaimed = await submit(owner, reclaim.transaction);
+    await actionTracking(
+      merchant,
+      "reclaimAvailable",
+      first.permit.campaignId,
+      reclaimed.transactionHash,
+    );
+    assert.equal((await merchant.get<{ status: string }>(closing)).status, "confirmed");
+    const missingReclaim = await merchant<Tracking>("transactions", "unknown-reclaim", {
+      operation: "reclaimAvailable",
+      id: first.permit.campaignId,
+      hash: missingHash,
+    });
+    assert.equal(
+      (await merchant.get<{ status: string }>("transactions/" + missingReclaim.trackingId)).status,
+      "unseen",
+    );
     assert.equal((await merchant.get<Budget>(campaignPath)).reclaimed, "10");
     type Statement = Awaited<ReturnType<NonNullable<Checkout["statement"]>>>;
     const report = await merchant.get<Statement>("me/settlement");

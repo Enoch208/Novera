@@ -29,6 +29,7 @@ export const terms = deployment.extend({
   remainingSlots: amount,
   termsHash: hash,
   seller: walletAddress,
+  payeeCommitment: hash.optional(),
   referrer: z
     .string()
     .regex(/^0x[a-fA-F0-9]{4}…[a-fA-F0-9]{4}$/)

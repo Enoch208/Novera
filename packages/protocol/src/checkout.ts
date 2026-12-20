@@ -1,4 +1,12 @@
-import { maxUint256, maxUint64, parseAbi, type Hex } from "viem";
+import {
+  keccak256,
+  encodeAbiParameters,
+  type Address,
+  maxUint256,
+  maxUint64,
+  parseAbi,
+  type Hex,
+} from "viem";
 import { z } from "zod";
 import { evmUnitsPerUmec } from "./chains.ts";
 import { calculateCampaignFunding } from "./funding.ts";
@@ -107,6 +115,15 @@ export const transactionInput = z.strictObject({
 });
 export type TransactionInput = z.output<typeof transactionInput>;
 export const referralCode = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
+// Bind the complete payee without exposing an address or a stable identifier across links.
+export function referralPayee(code: string, referrer: Address) {
+  return keccak256(
+    encodeAbiParameters(
+      [{ type: "string" }, { type: "address" }],
+      [referralCode.parse(code), referrer],
+    ),
+  );
+}
 export const quoteInput = z.strictObject({ code: referralCode, termsHash: campaignIdInput });
 
 export type CampaignInput = z.output<typeof campaignInput>;

@@ -6,6 +6,7 @@ import {
   hashCampaignTerms,
   hubFeeReserve,
   policyVersion,
+  referralPayee,
   walletBuyerTag,
   walletMerchantScope,
 } from "@novera/protocol";
@@ -139,6 +140,7 @@ export function inspectPayment(
       p.termsHash === offer.termsHash &&
       p.linkCommitment === digest(code) &&
       short(p.referrer) === offer.referrer &&
+      referralPayee(code, p.referrer) === offer.payeeCommitment &&
       p.deadline === deadline &&
       deadline <= BigInt(offer.endsAt) &&
       p.price === value &&

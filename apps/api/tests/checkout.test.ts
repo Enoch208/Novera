@@ -1,6 +1,7 @@
 import {
   campaignInput,
   checkoutAbi,
+  referralPayee,
   merchantPermitData,
   orderPermitData,
   permitDomain,
@@ -102,6 +103,8 @@ it("shows the public offer without exposing a complete referrer address or permi
     reward: "2",
     price: "20",
   });
+  expect(preview.payeeCommitment).toBe(referralPayee(link.code, referrer));
+  expect(preview.payeeCommitment).not.toBe(referralPayee("x".repeat(32), referrer));
   expect(JSON.stringify(preview)).not.toContain(referrer);
   expect(preview).not.toHaveProperty("signature");
   expect(link.url).toBe(webOrigin + "/r/" + link.code);

@@ -17,6 +17,7 @@ import {
   permitDomain,
   policyVersion,
   publicReceiptV1,
+  referralPayee,
   walletBuyerTag,
   walletMerchantScope,
   type CampaignInput,
@@ -298,7 +299,11 @@ export function createCheckout({
   async function resolve(code: string) {
     const { campaignId, referrer } = store.referral(code);
     const offer = await publicOffer(campaignId);
-    return { ...offer, referrer: referrer.slice(0, 6) + "…" + referrer.slice(-4) };
+    return {
+      ...offer,
+      payeeCommitment: referralPayee(code, referrer),
+      referrer: referrer.slice(0, 6) + "…" + referrer.slice(-4),
+    };
   }
 
   function recordActivity(

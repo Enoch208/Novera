@@ -37,7 +37,7 @@ export const getOffer = cache(async (kind: "pay" | "enroll", token: string): Pro
     if (
       offer.contract !== deployment.contract ||
       offer.mode !== deployment.mode ||
-      (kind === "pay" ? !offer.referrer : offer.campaignId !== token)
+      (kind === "pay" ? !offer.referrer || !offer.payeeCommitment : offer.campaignId !== token)
     )
       return { status: "unavailable" };
     return { status: "ok", offer, deployment };

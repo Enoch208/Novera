@@ -2,10 +2,7 @@
 pragma solidity 0.8.30;
 
 import {RewardLedger} from "../src/RewardLedger.sol";
-
-interface Vm {
-    function expectRevert(bytes4 selector) external;
-}
+import {Vm} from "./Vm.sol";
 
 contract RewardLedgerTest {
     using RewardLedger for RewardLedger.State;

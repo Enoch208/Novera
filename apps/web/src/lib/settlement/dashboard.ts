@@ -66,6 +66,8 @@ export async function loadDashboard(app: Deployment, session: Session, viewer: R
       (viewer === "seller" || !data.campaigns.length),
   );
   await assertWallet(browserWallet(), session.address);
+  // Campaigns arrive in funding order. Keep the newest open offers in view.
+  data.campaigns.reverse().sort((a, b) => Number(a.closed) - Number(b.closed));
   data.orders.sort(
     (a, b) =>
       priority(a, viewer) - priority(b, viewer) ||

@@ -65,6 +65,7 @@ function Figures({ items }: { items: readonly (readonly [string, string])[] }) {
   );
 }
 function Offers({ data }: { data: Overview }) {
+  const [count, show] = useState(2);
   if (!data.campaigns.length)
     return (
       <Card className="max-w-xl space-y-3">
@@ -83,7 +84,7 @@ function Offers({ data }: { data: Overview }) {
       aria-label="Your offers"
       className={data.campaigns.length === 1 ? "min-w-0" : "grid items-start gap-4 lg:grid-cols-2"}
     >
-      {data.campaigns.map((c) => (
+      {data.campaigns.slice(0, count).map((c) => (
         <Card key={c.campaignId} className="min-w-0 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -117,6 +118,18 @@ function Offers({ data }: { data: Overview }) {
           </div>
         </Card>
       ))}
+      {count < data.campaigns.length && (
+        <Button
+          className="justify-self-start lg:col-span-2"
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            show(count + 2);
+          }}
+        >
+          Show more offers
+        </Button>
+      )}
     </section>
   );
 }
@@ -186,6 +199,30 @@ function Orders({ data }: { data: Overview }) {
     </Card>
   );
 }
+function MerchantOverview({ data }: { data: Overview }) {
+  const offers = <Offers data={data} />;
+  const orders = <Orders data={data} />;
+  if (data.campaigns.length === 1)
+    return (
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {offers}
+        {orders}
+      </div>
+    );
+  if (data.orders.some(outstanding))
+    return (
+      <>
+        {orders}
+        {offers}
+      </>
+    );
+  return (
+    <>
+      {offers}
+      {data.orders.length > 0 && orders}
+    </>
+  );
+}
 export function OverviewPage({ role }: { role: Role }) {
   const [title, description] = pages[role];
   return (
@@ -207,15 +244,7 @@ export function OverviewPage({ role }: { role: Role }) {
                 </div>
               }
             >
-              {role === "seller" &&
-                (data.campaigns.length === 1 ? (
-                  <div className="grid items-start gap-4 lg:grid-cols-2">
-                    <Offers data={data} />
-                    <Orders data={data} />
-                  </div>
-                ) : (
-                  <Offers data={data} />
-                ))}
+              {role === "seller" && <MerchantOverview data={data} />}
               {role === "referrer" && (
                 <>
                   <Figures
@@ -239,9 +268,7 @@ export function OverviewPage({ role }: { role: Role }) {
                   <RecommendationLinks app={app} session={session} />
                 </>
               )}
-              {(role !== "seller" ||
-                data.campaigns.length > 1 ||
-                (data.campaigns.length === 0 && data.orders.length > 0)) && <Orders data={data} />}
+              {role !== "seller" && <Orders data={data} />}
               {role === "seller" && data.campaigns.length > 0 && (
                 <MerchantReport session={session} />
               )}

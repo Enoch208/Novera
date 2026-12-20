@@ -12,15 +12,22 @@ type Props = { app: Deployment; session: Session };
 type Page = Awaited<ReturnType<typeof loadLinks>>;
 function Links({ app, session, initial }: Props & { initial: Page }) {
   const [page, set] = useState(initial);
+  const [visible, show] = useState(3);
   const [busy, loading] = useState(false);
   const [error, report] = useState(false);
   async function more() {
-    if (!page.next || busy) return;
+    if (busy) return;
+    if (visible < page.items.length) {
+      show(visible + 3);
+      return;
+    }
+    if (!page.next) return;
     loading(true);
     report(false);
     try {
       const next = await loadLinks(app, session, page.next);
       set({ ...next, items: [...page.items, ...next.items] });
+      show(page.items.length + 3);
     } catch {
       report(true);
     } finally {
@@ -32,7 +39,7 @@ function Links({ app, session, initial }: Props & { initial: Page }) {
       {page.items.length === 0 && (
         <p className="text-body text-sm">Open an invitation from a shop to get your first link.</p>
       )}
-      {page.items.map((item) => (
+      {page.items.slice(0, visible).map((item) => (
         <details key={item.campaignId} className="py-3">
           <summary className="cursor-pointer font-medium [overflow-wrap:anywhere]">
             {item.item}
@@ -43,7 +50,7 @@ function Links({ app, session, initial }: Props & { initial: Page }) {
         </details>
       ))}
       {error && <p role="alert">Couldn’t load more links. Try again.</p>}
-      {page.next && (
+      {(page.next || visible < page.items.length) && (
         <Button
           size="sm"
           loading={busy}

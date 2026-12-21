@@ -4,7 +4,7 @@
 
 [Watch the sale](https://usenovera.xyz/judge) · [Try the dashboard](https://usenovera.xyz/start) · [Compare two signers](https://usenovera.xyz/earn/identity) · [Evidence and limits](docs/release-evidence.md)
 
-ME Hub EVM testnet, chain 400. Test units only. The public checkout enforces **one reward per buyer wallet per merchant**. Sales are exercises with no real goods or revenue.
+ME Hub EVM testnet, chain 400. Test units only. The public checkout enforces **one reward per buyer wallet per merchant**. The same sale has also run on ME Hub with **one reward per ME ID**, using four testnet ME IDs. Sales are exercises with no real goods or revenue.
 
 ## Inspect a sale in 30 seconds
 
@@ -21,15 +21,17 @@ pnpm install --frozen-lockfile
 pnpm verify:me
 pnpm verify:browser
 pnpm verify:public
+pnpm verify:me-id
 pnpm check:policies
 ```
 
-| Check                                                       | What to look for                                                                                                                                   |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Recorded sale](apps/api/scripts/me/testnet.json)           | 14 transactions, 20 returned to the buyer, 20 to the merchant, 2 to the second referrer. Historical balance 18 umec.                               |
-| [Second run](apps/api/scripts/me/browser-history.json)      | 11 further transactions from automated Chrome on the same contract. Two campaigns, two referrers, the same buyer, reward states 1 → 0 → 1 → 3 → 3. |
-| [Public checkout](apps/api/scripts/me/public-checkout.json) | Separate contract creation and four browser transactions. Funding, payment, buyer cancellation and withdrawal of 20 umec.                          |
-| [Policy comparison](apps/api/scripts/me/policy-check.json)  | Local Anvil. Two different signing keys. A second signed payment succeeds under the wallet rule and reverts with a shared identity tag.            |
+| Check                                                       | What to look for                                                                                                                                         |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Recorded sale](apps/api/scripts/me/testnet.json)           | 14 transactions, 20 returned to the buyer, 20 to the merchant, 2 to the second referrer. Historical balance 18 umec.                                     |
+| [ME ID sale](apps/api/scripts/me/testnet-me-id.json)        | 14 transactions on a contract that limits rewards by ME ID. The shop, buyer and both referrers each have an active testnet ME ID linked to their wallet. |
+| [Second run](apps/api/scripts/me/browser-history.json)      | 11 further transactions from automated Chrome on the same contract. Two campaigns, two referrers, the same buyer, reward states 1 → 0 → 1 → 3 → 3.       |
+| [Public checkout](apps/api/scripts/me/public-checkout.json) | Separate contract creation and four browser transactions. Funding, payment, buyer cancellation and withdrawal of 20 umec.                                |
+| [Policy comparison](apps/api/scripts/me/policy-check.json)  | Local Anvil. Two different signing keys. A second signed payment succeeds under the wallet rule and reverts with a shared identity tag.                  |
 
 `pnpm verify:me` exits 0 on a complete match, 1 on contradiction and 2 on unavailable or incomplete verification. Read the historic result at its own block. Later orders can change today's balance. `pnpm me:sync` reconstructs the original contract’s full history in local SQLite. `pnpm me:compare` independently rebuilds and compares it. `pnpm me:export` and `pnpm me:check-export` create and validate the original evidence package. The live and historical commands never require signing.
 

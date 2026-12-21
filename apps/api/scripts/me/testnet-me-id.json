@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "network": "Meta Earth Hub testnet",
+  "chainId": 400,
+  "mode": "meId",
+  "unit": "umec",
+  "evmUnitsPerUmec": "10000000000",
+  "abiHash": "0x36995078fc47fbf13396ca9d5218444b9c60efb4997a7de67e02d37cc70370d1",
+  "creationHash": "0x721619a405099d510a02a5bf5f2847ac4420347071d755629783618bf0244cae",
+  "runId": "0xa081bd6d192a28eac70259555957987c675ae4c681d5802f89ccfff95c470b7a",
+  "contract": "0x395873ce6Fd31AfF51B8e8D64c22A583970e80be",
+  "codeHash": "0xfc06d2e0742964572a91f8ba1d964266a2c80eb2388f83ee477a9758081e7c59",
+  "owner": "0x73F3e92D91548e2507Da340Fa19F921BbDD084cb",
+  "signer": "0x73F8095daf2516E2E8B40193a307d2E5f801c119",
+  "buyer": "0x715E82B06F359791aAfB46cA477f19B29428a312",
+  "first": "0x8C619b6668aF810e21c3Bc723C99B01F464E22FB",
+  "second": "0xe7a77428B1032ceAeCcd6d4C3594b35cC2c486A2",
+  "endsAt": "1797947178",
+  "expected": {
+    "price": "20",
+    "reward": "2",
+    "depositPerOffer": "100000000000",
+    "available": ["10", "8"],
+    "withdrawals": ["20", "20", "2"],
+    "balance": "18"
+  },
+  "campaigns": [
+    {
+      "campaignId": "0x448847f43d50d42186a2bb4b6f870e76034d95f09d89cf7bab0634a8660f8de1",
+      "termsHash": "0xc4f458751c6b4d4c166bd48da8d05c0aff4e87b3803d6e394d44f49a70f409f4"
+    },
+    {
+      "campaignId": "0x6b08d484a1adff6e3fd2d8188c55ab48da77450dfadcec9e1a64001bdbb4862c",
+      "termsHash": "0x08bc555d486c1814d08cebfad20d1323588770ea0f3aa48aaf8650724400a0df"
+    }
+  ],
+  "orders": [
+    "0x3499b8dfacf71141b4db8da0448d7354e3550f12e94ecb1663249ef8f971de39",
+    "0xa081bd6d192a28eac70259555957987c675ae4c681d5802f89ccfff95c470b7a"
+  ],
+  "transactions": [
+    {
+      "step": "deploy",
+      "hash": "0x6cbdf520f5d06ee1612a49fa9745ef67ce7661e153855468e91333f2d521d854",
+      "block": "5967272"
+    },
+    {
+      "step": "fundA",
+      "hash": "0xc65c42eee90ca4a54518f5134ff1cdc652b6fdbbc2de329c7a98f27dcf07fa0f",
+      "block": "5967275"
+    },
+    {
+      "step": "fundB",
+      "hash": "0xdd0f6644a1e5206613fff1a644c666fccb213db2942334ca0031967629dcca66",
+      "block": "5967278"
+    },
+    {
+      "step": "buyerFloat",
+      "hash": "0x1e809959392a6e355a2e224600b2b623ba46b2882c083a0a629f635906065214",
+      "block": "5967284"
+    },
+    {
+      "step": "referrerGas",
+      "hash": "0xa6caf557bed8bbe3491265c90b9385516f5dee703bf9261769130f864bf3f660",
+      "block": "5967286"
+    },
+    {
+      "step": "firstPayment",
+      "hash": "0x158eddf55355e2ada6a93435fab5bb0cce6c3e53d7c1487111a0b3c8ebb628a5",
+      "block": "5967289"
+    },
+    {
+      "step": "firstPickup",
+      "hash": "0xcaa292607e9bbaf5b04811eb2803d86302e88b7932e077da69a8db144cd53251",
+      "block": "5967292"
+    },
+    {
+      "step": "refund",
+      "hash": "0x83dcd7602fd29dab7c009e4751c97eda2b12d5a606b82b07d0e933c0119b2a5d",
+      "block": "5967294"
+    },
+    {
+      "step": "refundWithdrawal",
+      "hash": "0x751d08ee6d5916d55c3f27d4e01c87a534da378b165f8ca4ded7b296f50de109",
+      "block": "5967296"
+    },
+    {
+      "step": "secondPayment",
+      "hash": "0x47e1b23682f546eea2d5dfe61dc880ab1f8f6478f9b786f8fbe84818b68dc6c0",
+      "block": "5967299"
+    },
+    {
+      "step": "secondPickup",
+      "hash": "0xdac7cf7431458b18478df15afef02b4bea6177a800a7f4106870f951c4a78d25",
+      "block": "5967301"
+    },
+    {
+      "step": "finalize",
+      "hash": "0x25fca5c86dcbfcdce375a93f6e10cd8d9a8c99c2394803c2bd1aa21009cf0cc3",
+      "block": "5967316"
+    },
+    {
+      "step": "saleWithdrawal",
+      "hash": "0xb92b538c7b79a0ab7d229ebfda4234dee15b35fec5a3636995d4febc620fc4cf",
+      "block": "5967319"
+    },
+    {
+      "step": "rewardWithdrawal",
+      "hash": "0xc6eaa5549d910666f482dbda964da9c10f35785361369f942a0d17eca4be508b",
+      "block": "5967320"
+    }
+  ]
+}

@@ -12,6 +12,6 @@ novera.69-62-114-155.sslip.io {
 		reverse_proxy 127.0.0.1:3140
 	}
 	handle {
-		redir /start 302
+		redir * /start 302
 	}
 }

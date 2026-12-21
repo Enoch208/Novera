@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "network": "Meta Earth Hub testnet",
+  "chainId": "mechain_400-1",
+  "unit": "umec",
+  "wasmSha256": "197e0e78b6cdc37a238a7a54741a5bf6869c80ec5f34546274ba723c557cf9ef",
+  "price": "100000",
+  "reward": "10000",
+  "returnSeconds": 90,
+  "accounts": {
+    "shop": "me1jnve3tzw3u76e5kzm4cd45yz2a0v57z0l9g3nq",
+    "ada": "me16mv9v4t8un0nuswdz9egq3966j4y5cl5ut335k",
+    "tobi": "me1utxfssu6y4c6sqj749w5xd56ya0dzvlmw0aeuc",
+    "buyer": "me1r9n5sxxyhz67gmjnj2fncgn3yjjkrqkuu69j5m",
+    "outsider": "me19rl8uvupv73ghkcj9a7g0m7k4g007erqdptdh6"
+  },
+  "codeId": "244",
+  "steps": [
+    {
+      "name": "store",
+      "by": "shop",
+      "hash": "6352BA84284DE3082A61D386F32DB17F5F6C045DB571A628DDE4B7C2474C1210",
+      "height": 5968588
+    },
+    {
+      "name": "instantiate",
+      "by": "shop",
+      "hash": "A39BD34299922796EDF251708F734708B94AE999FA69C1AB26F4BD6683E66CA7",
+      "height": 5968616
+    },
+    {
+      "name": "fund offer",
+      "by": "shop",
+      "hash": "3D24A8D9E7D895E515662F8E18CB3D9E88C9B2D6DD0812DAE088E25B62917843",
+      "height": 5968617
+    },
+    {
+      "name": "buy through Ada",
+      "by": "buyer",
+      "hash": "6B0A5AA347A3624D519951685E8F1B2E37CFA5B589B6C9612042208F341FA218",
+      "height": 5968618
+    },
+    {
+      "name": "return",
+      "by": "buyer",
+      "hash": "419EE998BA5A1D97EA88D459BF41EA135864EDEE057992A57D715F35084E6888",
+      "height": 5968619
+    },
+    {
+      "name": "buy through Tobi",
+      "by": "buyer",
+      "hash": "88DBD84CBAB1F6167B10AD3F7BB8A6ECF19DF9EC4FD1CB8FB894A0D9BE737983",
+      "height": 5968620
+    },
+    {
+      "name": "fund wallet without ME ID",
+      "by": "shop",
+      "hash": "8CDAD33BC68E3D7EE10334B668D331BA780D3834DA709399611F0F7702C562A4",
+      "height": 5968621
+    },
+    {
+      "name": "buy without ME ID",
+      "by": "outsider",
+      "hash": "29BBB2D995C0976A269F8596A0D59B72AF215336D9C297D8E77C79A45E73937D",
+      "height": 5968622,
+      "refusal": "NO_ACTIVE_ME_ID"
+    },
+    {
+      "name": "settle",
+      "by": "tobi",
+      "hash": "FF57DACDB13B7F162F53F53A329CEB2051482742B2CF40A477FBCCF0FEB3E4E4",
+      "height": 5968640
+    },
+    {
+      "name": "buy again with the same ME ID",
+      "by": "buyer",
+      "hash": "BBA0B0F041D4351BCF5B059FAB76560C873CB00787C91FDC63C5063F46EAB709",
+      "height": 5968641,
+      "refusal": "ME_ID_ALREADY_USED_AT_THIS_SHOP"
+    }
+  ],
+  "contract": "me1wdrs9q37gnln9yjukm8c2zzplp7rqnapqj2qwhqawd2v8l0a6u5qrph2xr",
+  "offer": 1
+}

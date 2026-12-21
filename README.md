@@ -121,19 +121,12 @@ In both sales, the first order was refunded and the buyer withdrew 20. The secon
 ## Architecture
 
 ```mermaid
-flowchart LR
-  M[Shop] -->|fund reward| W[Next.js app and wallet]
-  R[Referrer] -->|share link| B[Buyer]
-  B -->|open link| W
-  W -->|sign in and request quote| A[Hono API]
-  A <-->|terms and recovery| D[(SQLite)]
-  A -. ME ID lookup .-> I[ME Hub DID queries]
-  A -->|short-lived permit| W
-  W -->|native payment| C[Settlement contract on ME Hub]
-  C -->|events and balances| V[Independent verifier]
-  C -->|confirmed events| L[Receipt ledger]
-  L -->|receipts and credits| W
-  C -->|withdrawal| P[Buyer, shop or referrer]
+flowchart TD
+  U["Shop, buyer or referrer"] -->|fund, order, withdraw| W["Next.js app and wallet"]
+  W <-->|quote and signed permit| A["Hono API and SQLite"]
+  W -->|payment and permit| C["Settlement contract<br/>on ME Hub"]
+  A -.->|ME ID lookup| I["ME Hub DID queries"]
+  C -->|events and balances| L["Receipt ledger<br/>and verifiers"]
 ```
 
 The API signs a short-lived permit that binds the buyer, the offer and the link. The contract checks the permit, takes the payment and reserves the reward in one transaction. If two orders race, only one can reserve the reward.

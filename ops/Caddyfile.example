@@ -1,4 +1,4 @@
-novera.69-62-114-155.sslip.io {
+usenovera.xyz {
 	encode zstd gzip
 	header {
 		Referrer-Policy no-referrer
@@ -14,4 +14,8 @@ novera.69-62-114-155.sslip.io {
 	handle {
 		redir * /start 302
 	}
+}
+
+novera.69-62-114-155.sslip.io, www.usenovera.xyz {
+	redir https://usenovera.xyz{uri} 308
 }

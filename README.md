@@ -2,13 +2,13 @@
 
 **Two campaigns. One buyer. Who earns the reward?** A shop puts up a reward before it shares a pickup offer. A successful payment reserves the reward. If the order is refunded, the buyer can qualify again. If the buyer keeps it, the reward is spent across the shop’s offers.
 
-[Watch the sale](https://novera.69-62-114-155.sslip.io/judge) · [Try the dashboard](https://novera.69-62-114-155.sslip.io/start) · [Compare two signers](https://novera.69-62-114-155.sslip.io/earn/identity) · [Evidence and limits](docs/release-evidence.md)
+[Watch the sale](https://usenovera.xyz/judge) · [Try the dashboard](https://usenovera.xyz/start) · [Compare two signers](https://usenovera.xyz/earn/identity) · [Evidence and limits](docs/release-evidence.md)
 
 ME Hub EVM testnet, chain 400. Test units only. The public checkout enforces **one reward per buyer wallet per merchant**. Sales are exercises with no real goods or revenue.
 
 ## Inspect a sale in 30 seconds
 
-1. Open **Watch a sale** without connecting a wallet. Follow Ada’s recommendation to the refund, then Tobi’s to the kept sale. Compare the [refund](https://novera.69-62-114-155.sslip.io/judge/receipts/a) and [payout](https://novera.69-62-114-155.sslip.io/judge/receipts/b). A withdrawal has its own transaction.
+1. Open **Watch a sale** without connecting a wallet. Follow Ada’s recommendation to the refund, then Tobi’s to the kept sale. Compare the [refund](https://usenovera.xyz/judge/receipts/a) and [payout](https://usenovera.xyz/judge/receipts/b). A withdrawal has its own transaction.
 2. Choose **Two wallets** and try the second referral before refund and after settlement. These are repeatable local contract tests with a controlled identity mapping. The Hub sale uses one buyer wallet. See [exactly what the comparison proves](docs/release-evidence.md#identity).
 3. Run the live verification on the replay. Check a hash in the [ME testnet explorer](https://www.explorer-testnet.me/) or rebuild the evidence below.
 

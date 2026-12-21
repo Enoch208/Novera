@@ -80,7 +80,7 @@ export function SiteFooter() {
       <div className="bg-surface/80 border-hairline relative mx-auto mt-20 flex max-w-[1200px] flex-col gap-10 rounded-3xl border px-8 py-10 backdrop-blur-sm lg:flex-row lg:justify-between lg:px-[60px]">
         <div className="flex flex-col justify-between gap-10">
           <Logo />
-          <p className="text-sm font-medium">© 2026 Novera. Local testnet demo. No real funds.</p>
+          <p className="text-sm font-medium">© 2026 Novera. ME Hub testnet. No real funds.</p>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:gap-[52px]">
           {columns.map((column) => (

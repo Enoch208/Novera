@@ -27,7 +27,7 @@ export function ReputationScreen() {
             <p className="text-muted text-[11px]">Two recommendations · One buyer wallet</p>
           </div>
           <span className="bg-pill text-ink rounded-full px-3 py-1.5 text-[11px] font-medium">
-            Local testnet
+            ME Hub testnet
           </span>
         </div>
         <div className="grid grid-cols-4 gap-3">

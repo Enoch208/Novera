@@ -1,22 +1,7 @@
 import { AppFrame } from "./app-frame";
+import { hubSale } from "./hub-sale";
 
-import { ledger } from "./example-data";
-const order = ledger.orders.find((o) => o.status === "finalized");
-const response = JSON.stringify(
-  {
-    chainId: ledger.chainId,
-    network: "Local Anvil",
-    buyer: order?.buyer,
-    status: order?.status,
-    price: order?.price,
-    reward: order?.reward,
-    referrer: order?.referrer,
-    withdrawals: order?.credits.map((c) => ({ recipient: c.recipient, units: c.amount })),
-    remainingBudget: ledger.balance,
-  },
-  null,
-  2,
-);
+const response = JSON.stringify(hubSale, null, 2);
 const events = [
   "CampaignFunded",
   "OrderPaid",
@@ -31,7 +16,7 @@ export function DevelopersScreen() {
       <div className="flex h-[480px] gap-3">
         <div className="bg-ink flex-1 rounded-xl p-5 font-mono text-[11px] leading-[1.6]">
           <p className="text-faint">
-            <span className="text-lime">LOCAL</span> Order B · Anvil
+            <span className="text-lime">ME HUB</span> Order B · Block {hubSale.block}
           </p>
           <pre className="text-soft mt-4 whitespace-pre">{response}</pre>
         </div>
@@ -48,7 +33,7 @@ export function DevelopersScreen() {
             ))}
           </ol>
           <p className="text-subtle mt-4 text-[10px]">
-            Recorded on a local test chain. No real funds. Gas is separate from the reward.
+            Recorded 20 Dec 2026 on ME Hub testnet. No real funds. Gas is separate from the reward.
           </p>
         </div>
       </div>

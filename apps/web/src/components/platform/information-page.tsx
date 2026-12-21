@@ -22,7 +22,7 @@ const pages: Record<string, { title: string; paragraphs: string[] }> = {
   pricing: {
     title: "Testnet pricing",
     paragraphs: [
-      "The pickup pilot uses local test units with no cash value. Five rewards of 2 require a deposit of 10. Network gas is separate.",
+      "The pickup pilot uses test MEC with no cash value. Five rewards of 2 umec require a deposit of 10 umec. Network gas is separate.",
       "Merchants choose the reward budget and terms for each campaign. A buyer sees the full token price before signing. Rewards are funded separately from the buyer’s payment.",
       "There is no enabled paid subscription checkout or published production fee schedule.",
     ],

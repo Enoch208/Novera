@@ -78,7 +78,7 @@ export async function head(client: Client, checkpoint?: Hex) {
   return block;
 }
 
-export async function creation(signer: Address) {
+export async function creation(signer: Address, mode: 0 | 1 = eligibilityMode.wallet) {
   const file = new URL(
     "../../../../packages/contracts/out/NoveraSettlement.sol/NoveraSettlement.json",
     import.meta.url,
@@ -90,7 +90,7 @@ export async function creation(signer: Address) {
   return encodeDeployData({
     abi,
     bytecode: bytecode.object,
-    args: [signer, eligibilityMode.wallet],
+    args: [signer, mode],
   });
 }
 

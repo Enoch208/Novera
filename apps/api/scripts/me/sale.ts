@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
-import { checkoutAbi, evmUnitsPerUmec, settlementEvents } from "@novera/protocol";
+import { checkoutAbi, eligibilityMode, evmUnitsPerUmec, settlementEvents } from "@novera/protocol";
 import {
   encodeFunctionData,
   isAddressEqual,
@@ -8,7 +8,7 @@ import {
   type Hex,
   type TransactionReceipt,
 } from "viem";
-import type { PrivateKeyAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { settlementReader } from "../../src/checkout/chain.ts";
 import { createCheckout } from "../../src/checkout/service.ts";
 import { CheckoutError } from "../../src/checkout/store.ts";
@@ -45,7 +45,13 @@ export async function settle(
   );
   const client = connect(transport);
   await head(client, checkpoint);
-  const read = settlementReader(transport, address, signer.address);
+  const identity = setup.identity?.(address);
+  const read = settlementReader(
+    transport,
+    address,
+    signer.address,
+    identity ? eligibilityMode.meId : eligibilityMode.wallet,
+  );
   const api = createCheckout({
     address,
     path,
@@ -53,6 +59,7 @@ export async function settle(
     webOrigin: "https://localhost:3000",
     transport,
     read,
+    ...(identity ? { identity } : {}),
   });
   const book = journal(statePath, owner, signer.address);
   const purchases = journal(statePath, buyer, signer.address);
@@ -138,15 +145,18 @@ export async function settle(
       );
       return credit.args.allocationId;
     };
-    const refused = async (input: typeof inputA, reason: string) => {
+    const refused = async (input: typeof inputA, reason: string, wallet = buyer.address) => {
       try {
-        await api.quote(buyer.address, randomUUID(), input);
+        await api.quote(wallet, randomUUID(), input);
       } catch (error) {
         if (error instanceof CheckoutError && error.message === reason) return;
         throw error;
       }
       check(false, "ELIGIBILITY_NOT_ENFORCED");
     };
+    // A new wallet has no ME ID, so this contract must not quote it.
+    if (identity)
+      await refused(inputA, "ME_ID_MISSING", privateKeyToAccount(generatePrivateKey()).address);
     // Only these dedicated test accounts receive gas and purchase funds.
     await send("buyerFloat", owner, 3, "0x", 35n * unit, buyer.address);
     await send("referrerGas", owner, 4, "0x", 3n * unit, second.address);

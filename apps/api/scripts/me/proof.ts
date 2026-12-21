@@ -4,6 +4,7 @@ import { project, uniqueLogs } from "../../src/ledger/project.ts";
 import { reconcile, hubConfirmations } from "../../src/ledger/sync.ts";
 import {
   checkoutAbi,
+  eligibilityMode,
   evmUnitsPerUmec as unit,
   hashCampaignTerms,
   orderReceipt,
@@ -121,7 +122,7 @@ export async function verify(
     proof.chainId === chainId &&
       proof.schemaVersion === 1 &&
       proof.network === "Meta Earth Hub testnet" &&
-      proof.mode === "wallet" &&
+      (proof.mode === "wallet" || proof.mode === "meId") &&
       proof.abiHash === abiHash &&
       proof.unit === "umec" &&
       proof.evmUnitsPerUmec === String(unit) &&
@@ -147,9 +148,11 @@ export async function verify(
     "WRONG_TOTALS",
   );
   check(address === getContractAddress({ from: owner, nonce: 0n }), "WRONG_DEPLOYMENT");
+  const policy = eligibilityMode[proof.mode];
   const client = connect(transport);
   const tip = await head(client, checkpoint);
-  if (compiled) check(keccak256(await creation(signer)) === proof.creationHash, "WRONG_BYTECODE");
+  if (compiled)
+    check(keccak256(await creation(signer, policy)) === proof.creationHash, "WRONG_BYTECODE");
   const sequence: [string, Address, string, bigint, Address?][] = [
     ["deploy", owner, "deploy", 0n],
     ["fundA", owner, "createCampaign", 10n],
@@ -240,9 +243,9 @@ export async function verify(
               check(
                 terms.campaignId === campaign.campaignId &&
                   hashCampaignTerms(terms) === campaign.termsHash &&
-                  terms.merchantScope === walletMerchantScope(owner) &&
+                  (terms.merchantScope === walletMerchantScope(owner)) === (policy === 0) &&
                   terms.owner === owner &&
-                  terms.mode === 0 &&
+                  terms.mode === policy &&
                   terms.endsAt === BigInt(proof.endsAt) &&
                   terms.price === 20n * unit &&
                   terms.reward === 2n * unit &&
@@ -392,7 +395,7 @@ export async function verify(
     ),
   ]);
   check(
-    (authority === null || authority === signer) && (mode === null || mode === 0),
+    (authority === null || authority === signer) && (mode === null || mode === policy),
     "WRONG_AUTHORITY",
   );
   check(
@@ -467,6 +470,7 @@ export async function verify(
         },
         transport,
         path: ":memory:",
+        expectedMode: policy,
         confirmations: 1,
         ...(checkpoint ? { checkpoint } : {}),
       },

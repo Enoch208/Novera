@@ -1,16 +1,25 @@
 import { randomUUID } from "node:crypto";
 import {
+  eligibilityMode,
   hubFeeReserve,
   evmUnitsPerUmec,
   offerDraft,
   freezeDraft,
   walletMerchantScope,
 } from "@novera/protocol";
-import { getContractAddress, isAddressEqual, keccak256, type Hex, type Transport } from "viem";
+import {
+  getContractAddress,
+  isAddressEqual,
+  keccak256,
+  type Address,
+  type Hex,
+  type Transport,
+} from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { settlementReader } from "../../src/checkout/chain.ts";
 import { createCheckout } from "../../src/checkout/service.ts";
 import { verifyCall } from "../../src/checkout/receipts.ts";
+import type { IdentityPolicy } from "../../src/identity/policy.ts";
 import { chainId, check, connect, creation, head } from "./network.ts";
 import { journal, submit } from "./submit.ts";
 
@@ -22,6 +31,8 @@ export type Setup = {
   statePath: string;
   maxGasPrice: bigint;
   checkpoint?: Hex;
+  // Present only for a contract that limits rewards by ME ID.
+  identity?: (contract: Address) => IdentityPolicy;
 };
 type Draft = Awaited<ReturnType<ReturnType<typeof createCheckout>["prepare"]>>;
 export const pilot = offerDraft.parse({
@@ -44,7 +55,9 @@ export async function run(setup: Setup, broadcast: boolean) {
   check(owner.address !== signer.address, "SIGNER_MUST_BE_SEPARATE");
   const client = connect(transport);
   const address = getContractAddress({ from: owner.address, nonce: 0n });
-  const data = await creation(signer.address);
+  const identity = setup.identity?.(address);
+  const mode = identity ? eligibilityMode.meId : eligibilityMode.wallet;
+  const data = await creation(signer.address, mode);
   const [block, balance, price, nonce] = await Promise.all([
     head(client, checkpoint),
     client.getBalance({ address: owner.address }),
@@ -88,7 +101,10 @@ export async function run(setup: Setup, broadcast: boolean) {
     );
     const code = await client.getCode({ address });
     check(code && code !== "0x", "EMPTY_CONTRACT");
-    const read = settlementReader(transport, address, signer.address);
+    const read = settlementReader(transport, address, signer.address, mode);
+    const scope = identity
+      ? await identity.merchantScope(owner.address)
+      : walletMerchantScope(owner.address);
     await read();
     const api = createCheckout({
       webOrigin: "https://localhost:3000",
@@ -96,6 +112,7 @@ export async function run(setup: Setup, broadcast: boolean) {
       address,
       read,
       signer,
+      ...(identity ? { identity } : {}),
     });
     try {
       const offers = [];
@@ -115,7 +132,7 @@ export async function run(setup: Setup, broadcast: boolean) {
             tx.to === address &&
             tx.chainId === chainId &&
             BigInt(tx.value) === funding &&
-            terms.merchantScope === walletMerchantScope(owner.address),
+            terms.merchantScope === scope,
           "INVALID_FUNDING",
         );
         const receipt = await submit(
@@ -181,7 +198,7 @@ export async function run(setup: Setup, broadcast: boolean) {
         manifest: {
           schemaVersion: 1,
           chainId,
-          mode: "wallet",
+          mode: identity ? "meId" : "wallet",
           unit: "umec",
           evmUnitsPerUmec: String(evmUnitsPerUmec),
           depositPerOffer: String(funding),

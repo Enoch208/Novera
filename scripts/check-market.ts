@@ -24,7 +24,11 @@ async function withTestDatabases(run: (url: string) => Promise<void>) {
   const data = join(dir, "db");
   const port = await unusedPort();
   const pg = (program: string, ...args: string[]) =>
-    execFileSync(program, args, { stdio: ["ignore", "ignore", "inherit"] });
+    execFileSync(program, args, {
+      stdio: ["ignore", "ignore", "inherit"],
+      // PostgreSQL refuses to start on macOS when the shell has no locale.
+      env: { ...process.env, LC_ALL: "C" },
+    });
   let started = false;
   try {
     await writeFile(file, password, { mode: 0o600 });

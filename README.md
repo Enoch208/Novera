@@ -1,70 +1,207 @@
+<div align="center">
+
+<img src="apps/web/src/assets/brand/novera-mark.svg" alt="Novera" height="88" />
+
 # Novera
 
-**Two campaigns. One buyer. Who earns the reward?** A shop puts up a reward before it shares a pickup offer. A successful payment reserves the reward. If the order is refunded, the buyer can qualify again. If the buyer keeps it, the reward is spent across the shop’s offers.
+[![Live](https://img.shields.io/badge/live-usenovera.xyz-b8f53e)](https://usenovera.xyz/judge)
+[![Demo video](https://img.shields.io/badge/demo_video-3%3A27-f484dd)](https://youtu.be/VGHvnGHQoAg)
+![Network](https://img.shields.io/badge/ME_Hub-testnet_400-333724)
+![Contracts](https://img.shields.io/badge/Solidity-0.8.30-333724)
 
-[Watch the sale](https://usenovera.xyz/judge) · [Try the dashboard](https://usenovera.xyz/start) · [Compare two signers](https://usenovera.xyz/earn/identity) · [Evidence and limits](docs/release-evidence.md)
+### Pay for the first sale a customer keeps.
 
-ME Hub EVM testnet, chain 400. Test units only. The public checkout enforces **one reward per buyer wallet per merchant**. The same sale has also run on ME Hub with **one reward per ME ID**, using four testnet ME IDs. Sales are exercises with no real goods or revenue.
+A small shop rewards the people who send it customers.<br/>
+The reward is funded up front, waits through the return window, and is paid once, only if the customer keeps the order.
 
-## Inspect a sale in 30 seconds
+**[Open the live demo](https://usenovera.xyz/judge)** · **[Watch the video](https://youtu.be/VGHvnGHQoAg)** · **[Try the dashboard](https://usenovera.xyz/start)** · **[Check the evidence](docs/release-evidence.md)**
 
-1. Open **Watch a sale** without connecting a wallet. Follow Ada’s recommendation to the refund, then Tobi’s to the kept sale. Compare the [refund](https://usenovera.xyz/judge/receipts/a) and [payout](https://usenovera.xyz/judge/receipts/b). A withdrawal has its own transaction.
-2. Choose **Two wallets** and try the second referral before refund and after settlement. These are repeatable local contract tests with a controlled identity mapping. The Hub sale uses one buyer wallet. See [exactly what the comparison proves](docs/release-evidence.md#identity).
-3. Run the live verification on the replay. Check a hash in the [ME testnet explorer](https://www.explorer-testnet.me/) or rebuild the evidence below.
+Built by Team OgX for the Meta Earth Hackathon 2026: HARBOR · Consumer Products and Payments
 
-## Reproduce without keys
+</div>
 
-Use Node.js 24, pnpm 10.33.0 and Foundry with `forge` and `anvil` on PATH. From the repository root, install the workspace and allow the compiler to fetch its pinned Solidity version. Hub checks require an available HTTPS testnet RPC with historical reads.
+## Watch the demo
 
-```sh
-pnpm install --frozen-lockfile
-pnpm verify:me
-pnpm verify:browser
-pnpm verify:public
-pnpm verify:me-id
-pnpm check:policies
+[![Play the Novera demo video on YouTube](docs/images/demo-video.jpg)](https://youtu.be/VGHvnGHQoAg)
+
+[Full demo · 3:27](https://youtu.be/VGHvnGHQoAg) · [The fix at 0:49](https://youtu.be/VGHvnGHQoAg?t=49) · [First order at 1:28](https://youtu.be/VGHvnGHQoAg?t=88) · [Refund at 1:57](https://youtu.be/VGHvnGHQoAg?t=117) · [Live check at 2:30](https://youtu.be/VGHvnGHQoAg?t=150) · [ME ID at 2:45](https://youtu.be/VGHvnGHQoAg?t=165)
+
+**Contents** · [The problem](#the-problem) · [How it works](#how-it-works) · [Try it](#try-it-in-two-minutes) · [ME Network](#how-novera-uses-me-network) · [On-chain records](#on-chain-records) · [Architecture](#architecture) · [Verify](#verify-it-without-keys) · [Run locally](#run-it-locally) · [Limits](#current-limits)
+
+## The problem
+
+Ada and Tobi both recommend the same lunch shop to one friend. The friend orders through Ada's link, gets the wrong food and is refunded. Later the friend orders again through Tobi's link and keeps it.
+
+**One lunch sold. Who should the shop pay?**
+
+| What the shop does                  | Ada   | Tobi  | Result                                         |
+| ----------------------------------- | ----- | ----- | ---------------------------------------------- |
+| Pays on every order                 | 2     | 2     | Pays twice for one sale                        |
+| Pays the first order, then blocks   | 2     | 0     | Pays for a sale that was refunded              |
+| **Novera waits for the kept order** | **0** | **2** | **Pays once, to the person whose sale stayed** |
+
+Novera is for independent pickup sellers who grow by word of mouth, such as campus food vendors, and for the people who already recommend them.
+
+## How it works
+
+1. **The shop funds the reward.** The budget goes into the contract before any link is shared, so anyone can see the money is there.
+2. **A friend orders.** The contract holds the payment and reserves one reward for the person who sent them. Nobody has been paid yet.
+3. **The reward waits.** A cancellation, a missed pickup or a refund returns the reward to the shop's budget. The buyer can come back and qualify again.
+4. **The sale stays.** After the return window, the shop is credited with the sale and the referrer with the reward. Each withdraws their own share.
+
+While an order is open, a second referral for the same buyer is refused across all of that shop's offers. Once an order is kept, that buyer's reward at the shop is used up.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Paid: Buyer pays, reward reserved
+    Paid --> Holding: Buyer confirms pickup
+    Paid --> Cancelled: Buyer cancels
+    Paid --> Expired: Pickup time passes
+    Holding --> Refunded: Shop refunds
+    Holding --> Finalized: Return window ends
+    Cancelled --> [*]: Reward back in budget
+    Expired --> [*]: Reward back in budget
+    Refunded --> [*]: Reward back in budget
+    Finalized --> [*]: Shop and referrer credited
 ```
 
-| Check                                                       | What to look for                                                                                                                                         |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Recorded sale](apps/api/scripts/me/testnet.json)           | 14 transactions, 20 returned to the buyer, 20 to the merchant, 2 to the second referrer. Historical balance 18 umec.                                     |
-| [ME ID sale](apps/api/scripts/me/testnet-me-id.json)        | 14 transactions on a contract that limits rewards by ME ID. The shop, buyer and both referrers each have an active testnet ME ID linked to their wallet. |
-| [Second run](apps/api/scripts/me/browser-history.json)      | 11 further transactions from automated Chrome on the same contract. Two campaigns, two referrers, the same buyer, reward states 1 → 0 → 1 → 3 → 3.       |
-| [Public checkout](apps/api/scripts/me/public-checkout.json) | Separate contract creation and four browser transactions. Funding, payment, buyer cancellation and withdrawal of 20 umec.                                |
-| [Policy comparison](apps/api/scripts/me/policy-check.json)  | Local Anvil. Two different signing keys. A second signed payment succeeds under the wallet rule and reverts with a shared identity tag.                  |
+| Action                | Who can do it                                       |
+| --------------------- | --------------------------------------------------- |
+| Cancel before pickup  | The buyer                                           |
+| Confirm pickup        | The buyer                                           |
+| Refund after pickup   | The shop, during the return window                  |
+| Finalize a kept order | Anyone, after the return window                     |
+| Close an offer        | The shop, or anyone after the offer ends            |
+| Withdraw a credit     | Only the buyer, shop or referrer it was credited to |
 
-`pnpm verify:me` exits 0 on a complete match, 1 on contradiction and 2 on unavailable or incomplete verification. Read the historic result at its own block. Later orders can change today's balance. `pnpm me:sync` reconstructs the original contract’s full history in local SQLite. `pnpm me:compare` independently rebuilds and compares it. `pnpm me:export` and `pnpm me:check-export` create and validate the original evidence package. The live and historical commands never require signing.
+The contract has no pause, upgrade or admin withdrawal function.
 
-## Run the dashboard
+## Try it in two minutes
 
-```sh
-pnpm dev:api
-# In another terminal at the repository root
-pnpm dev:web
-```
+No wallet or sign-in is needed for the recorded sale.
 
-Open [the local replay](http://localhost:3040/judge). The API listens on loopback at 8740. The Hub path creates its local SQLite tables when needed. No separate migration or legacy marketplace database is required for this path. With no environment files you can inspect receipts. Funding and payment require a correctly pinned deployment and an API signer. See [deployment and pilot setup](docs/operations.md).
+1. Open **[usenovera.xyz/judge](https://usenovera.xyz/judge)** and press **Next** to follow the sale. Ada's order is refunded. Tobi's order is kept.
+2. Press **Check live on ME**. Your browser reads the transactions from ME Hub testnet.
+3. Compare the [refunded order](https://usenovera.xyz/judge/receipts/a) with the [kept order](https://usenovera.xyz/judge/receipts/b).
+4. Open **Two wallets** to see the wallet rule beside the shared identity rule. This tab shows a local contract test.
+5. To use the app yourself, open the [dashboard](https://usenovera.xyz/start) with a test wallet.
 
-For a production build run `pnpm --filter @novera/web build`. To exercise an isolated end-to-end checkout run `pnpm check:checkout` and `pnpm check:identity-checkout`. Also run `pnpm contracts:test` and `pnpm check:me-abi`. The browser checks use installed Chrome. The broader workspace includes separate marketplace services with their own database and chain dependencies.
+|                                                              Follow the sale                                                              |                                                            Read the receipt                                                             |
+| :---------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------: |
+| [![The recorded sale. Ada's reward is reserved while Tobi's offer stays available.](docs/images/replay.png)](https://usenovera.xyz/judge) | [![Receipt for the kept order with its payment details and timeline.](docs/images/receipt.png)](https://usenovera.xyz/judge/receipts/b) |
+
+## How Novera uses ME Network
+
+**Payments on ME Hub.** Budgets, payments, refunds and withdrawals are native transfers through our contract on ME Hub EVM testnet, chain 400.
+
+**ME ID lookup.** The server finds the Hub account behind a signature, then checks the main account, sub-account and DID in both directions. Try it with your own testnet accounts at [usenovera.xyz/earn/identity](https://usenovera.xyz/earn/identity).
+
+**Two reward rules, one contract design.** The rule is fixed when a contract is deployed.
+
+| Mode            | Rule                                     | Where it runs                                                                         |
+| --------------- | ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| **ME ID mode**  | One reward per ME ID at each shop        | Ran live on ME Hub testnet on 21 December 2026 with four linked testnet ME IDs        |
+| **Wallet mode** | One reward per buyer wallet at each shop | The [public site](https://usenovera.xyz/start), so anyone can try it without an ME ID |
+
+**Why on-chain?** A shop's own database can also stop a double reward, but then the referrer has to trust the shop. Here the money is set aside first, the contract applies the rule, and each person withdraws their share directly.
+
+## On-chain records
+
+Search any hash in the [ME testnet explorer](https://www.explorer-testnet.me/). These are our own test runs with test units. No real goods, customers or revenue are involved.
+
+| Run                                                                                                                                     | Record                                                   | Contract or transaction                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[ME ID sale](apps/api/scripts/me/testnet-me-id.json)**<br/>14 transactions from block 5967272                                         | Contract<br/>Refund<br/>Settlement<br/>Reward withdrawal | `0x395873ce6Fd31AfF51B8e8D64c22A583970e80be`<br/>`0x83dcd7602fd29dab7c009e4751c97eda2b12d5a606b82b07d0e933c0119b2a5d`<br/>`0x25fca5c86dcbfcdce375a93f6e10cd8d9a8c99c2394803c2bd1aa21009cf0cc3`<br/>`0xc6eaa5549d910666f482dbda964da9c10f35785361369f942a0d17eca4be508b` |
+| **[Wallet sale](apps/api/scripts/me/testnet-history.json)**<br/>14 transactions from block 5948741                                      | Contract<br/>Refund<br/>Settlement<br/>Reward withdrawal | `0xcDB7225BFAcd7cB6bE728Ce8B8EccD19b8015c1A`<br/>`0x1e4ef44ca5858491e210d798a034c0d95ef90a9245efd2f2b06eb8d1bb1a93b1`<br/>`0x7b87ba1e27b8b34cb36a122e6c3f73b36ea4000631f90c3f1055cddada8f8820`<br/>`0xfbbf44eaa0f2dce4e6cd27887367497a1ffdaae37c9d4217feed5ea71cf19838` |
+| **[Browser checkout](apps/api/scripts/me/browser-history.json)**<br/>11 transactions from block 5952274<br/>on the wallet sale contract | Settlement                                               | `0xa759ed347696694614d2f169679c80281b354cfe8a669c005af2f42930a5c320`                                                                                                                                                                                                    |
+| **[Public site](apps/api/scripts/me/public-checkout.json)**<br/>5 transactions from block 5952476                                       | Contract<br/>Payment<br/>Cancellation                    | `0xb58333d329212fdac995a5c986c4fdd206c19516`<br/>`0x95440bf46948214f8ab7cc93668dafc15383e0b7098dc54575c01dfcdb59334f`<br/>`0x6ea09dd207edcfb3788380d36b666c1841878b8e98787ca4456919f0874024d9`                                                                          |
+
+In both sales, the first order was refunded and the buyer withdrew 20. The second order was kept, so the shop withdrew 20 and the second referrer withdrew 2.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  M[Merchant] -->|fund| W[Dashboard and wallet]
-  R[Referrer] -->|share offer| B[Buyer]
+  M[Shop] -->|fund reward| W[Next.js app and wallet]
+  R[Referrer] -->|share link| B[Buyer]
   B -->|open link| W
-  W -->|challenge and quote| A[Loopback API]
+  W -->|sign in and request quote| A[Hono API]
   A <-->|terms and recovery| D[(SQLite)]
-  A -. optional identity resolution .-> I[Hub DID queries]
-  A -->|short lived permit| W
-  W -->|wallet sends native value| C[Hub settlement contract]
-  C -->|logs and balances| V[Independent verifier]
-  C -->|confirmed events| L[Ledger projection]
+  A -. ME ID lookup .-> I[ME Hub DID queries]
+  A -->|short-lived permit| W
+  W -->|native payment| C[Settlement contract on ME Hub]
+  C -->|events and balances| V[Independent verifier]
+  C -->|confirmed events| L[Receipt ledger]
   L -->|receipts and credits| W
-  C -->|withdrawal| P[Buyer, merchant or referrer]
+  C -->|withdrawal| P[Buyer, shop or referrer]
 ```
 
-A link identifies a beneficiary. A quote can expire or lose a race. The contract checks the permit and reserves the reward atomically on payment. The buyer confirms pickup, the merchant can refund during the hold, and anyone can finalize at maturity. The payee withdraws each credit separately. A buyer who loses the race can still spend gas on a reverted transaction.
+The API signs a short-lived permit that binds the buyer, the offer and the link. The contract checks the permit, takes the payment and reserves the reward in one transaction. If two orders race, only one can reserve the reward.
 
-The existing marketplace and dashboard foundation supplies the application shell, shared components and general commerce tooling. The ME work covers native-value settlement, signed eligibility, Hub lookup, pickup and refund handling, ledger reconstruction, browser checkout and replay. See [release evidence](docs/release-evidence.md) for boundaries and source references.
+| Part                                         | What it does                                                        | Start here                                                                                                                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/contracts`](packages/contracts)   | Holds budgets and payments, applies the reward rule, issues credits | [Settlement](packages/contracts/src/NoveraSettlement.sol) · [Orders](packages/contracts/src/OrderBook.sol) · [Rewards](packages/contracts/src/RewardLedger.sol) · [Permits](packages/contracts/src/PermitVerifier.sol) |
+| [`apps/api`](apps/api)                       | Quotes, permits, ME ID lookup and receipts                          | [Checkout](apps/api/src/checkout) · [ME ID lookup](apps/api/src/identity/hub.ts) · [Reward policy](apps/api/src/identity/policy.ts)                                                                                    |
+| [`apps/api/src/ledger`](apps/api/src/ledger) | Rebuilds every receipt from chain events                            | [Sync](apps/api/src/ledger/sync.ts) · [Projection](apps/api/src/ledger/project.ts)                                                                                                                                     |
+| [`apps/web`](apps/web)                       | Dashboard, checkout and the public replay                           | [Pages](apps/web/src/app)                                                                                                                                                                                              |
+| [`packages/protocol`](packages/protocol)     | Shared contract definitions and types                               | [Package](packages/protocol)                                                                                                                                                                                           |
+
+**Stack** · Solidity 0.8.30, Foundry, OpenZeppelin · TypeScript, Node.js 24, Hono, viem, SQLite · Next.js, React
+
+## Verify it without keys
+
+You need [Node.js 24](https://nodejs.org/), [pnpm 10.33.0](https://pnpm.io/installation) and [Foundry](https://getfoundry.sh/).
+
+```sh
+git clone https://github.com/Enoch208/Novera.git
+cd Novera
+pnpm install --frozen-lockfile
+
+pnpm verify:me-id     # the live ME ID sale on ME Hub
+pnpm verify:me        # the wallet sale, rebuilt from chain data
+pnpm verify:browser   # the browser checkout run
+pnpm verify:public    # the public site run
+```
+
+These four commands only read ME Hub testnet. `pnpm verify:me` exits with 0 on a full match, 1 on a contradiction and 2 when the check could not finish, for example if the network was unavailable.
+
+| Local check                    | What it covers                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `pnpm test`                    | 873 app and API tests                                                                                        |
+| `pnpm contracts:test`          | 35 contract tests, including fuzzing, deadlines and reentrancy                                               |
+| `pnpm check:policies`          | Wallet and shared identity rules side by side, with [recorded output](apps/api/scripts/me/policy-check.json) |
+| `pnpm check:checkout`          | A full checkout on a local chain, with lost responses and rollbacks                                          |
+| `pnpm check:identity-checkout` | ME ID mode on a local chain, with two permits racing for one reward                                          |
+
+[What each run proves, and what it does not](docs/release-evidence.md)
+
+## Run it locally
+
+```sh
+pnpm dev:api
+# in a second terminal
+pnpm dev:web
+```
+
+Open [localhost:3040/judge](http://localhost:3040/judge). The API listens on port 8740 and creates its own SQLite tables. You can inspect receipts without any environment files. Funding and payments need a deployed contract and an API signer, covered in [deployment and pilot setup](docs/operations.md).
+
+## Current limits
+
+- The public site limits rewards by wallet, so one person with two wallets can qualify twice there.
+- The ME ID sale ran from our script with simulated testnet IDs from the ME faucet. It does not show four different people taking part.
+- On ME Hub an ME ID links to one wallet. We tested the refusal of a wallet with no ME ID, and of two wallets sharing one ID, on a local chain only.
+- After pickup, a refund needs the shop's approval during the return window.
+- A buyer who loses a race for the reward can still spend gas on the failed transaction.
+- This is testnet software. The contracts have not had an outside audit, and we have not yet run a pilot with an independent shop.
+
+## What was built for HARBOR
+
+The marketplace storefront, its API, the multi-party contracts, the SDK and the indexer existed before HARBOR. They entered this repository in commits [`edbb7e9`](https://github.com/Enoch208/Novera/commit/edbb7e9) and [`a64c061`](https://github.com/Enoch208/Novera/commit/a64c061).
+
+The HARBOR work is the single-reward settlement contract and its permits, the ME Hub deployments, ME ID lookup and rewards, the pickup and refund flow, the ledger that rebuilds receipts, the checkout dashboard, the public replay and the verifiers. [See the changes since the import](https://github.com/Enoch208/Novera/compare/a64c061...main).
+
+## Read more
+
+- [Release evidence](docs/release-evidence.md): every run, what it proves and where it stops
+- [Operations](docs/operations.md): deployment, browser checks and pilot setup
+- [ME ID run script](apps/api/scripts/me/identity-run.ts): how the live ME ID sale was made and how it is verified

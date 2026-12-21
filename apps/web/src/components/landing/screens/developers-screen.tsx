@@ -12,7 +12,7 @@ const events = [
 ] as const;
 export function DevelopersScreen() {
   return (
-    <AppFrame active="developers" title="Recorded settlement">
+    <AppFrame active="developers" title="Recorded settlement" source="ME Hub">
       <div className="flex h-[480px] gap-3">
         <div className="bg-ink flex-1 rounded-xl p-5 font-mono text-[11px] leading-[1.6]">
           <p className="text-faint">

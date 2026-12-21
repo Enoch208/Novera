@@ -24,11 +24,13 @@ export type RailKey = (typeof railIcons)[number]["key"];
 export function AppFrame({
   active,
   title,
+  source = "Illustration",
   actions,
   children,
 }: {
   active: RailKey;
   title: string;
+  source?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -52,7 +54,7 @@ export function AppFrame({
           <div className="flex items-center gap-3">
             <p className="text-[24px] leading-none font-medium tracking-[-0.01em]">{title}</p>
             <span className="border-line text-subtle rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide uppercase">
-              Illustration
+              {source}
             </span>
           </div>
           {actions}

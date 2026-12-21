@@ -16,7 +16,7 @@ const receipts = [
 ];
 export function ReputationScreen() {
   return (
-    <AppFrame active="reputation" title="Sale receipts">
+    <AppFrame active="reputation" title="Sale receipts" source="Recorded sale">
       <div className="flex h-[480px] flex-col gap-3">
         <div className="bg-surface border-hairline flex items-center gap-4 rounded-xl border p-4">
           <span className="bg-lilac text-ink flex size-12 items-center justify-center rounded-xl text-[18px] font-semibold">

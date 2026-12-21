@@ -14,7 +14,7 @@
 A small shop rewards the people who send it customers.<br/>
 The reward is funded up front, waits through the return window, and is paid once, only if the customer keeps the order.
 
-**[Open the live demo](https://usenovera.xyz/judge)** · **[Watch the video](https://youtu.be/VGHvnGHQoAg)** · **[Try the dashboard](https://usenovera.xyz/start)** · **[Check the evidence](docs/release-evidence.md)**
+**[Open the live demo](https://usenovera.xyz/judge)** · **[Watch the video](https://youtu.be/VGHvnGHQoAg)** · **[Try the dashboard](https://usenovera.xyz/start)** · **[Check the evidence](docs/release-evidence.md)** · **[Read the summary](docs/Novera-Project-Summary.pdf)**
 
 Built by Team OgX for the Meta Earth Hackathon 2026: HARBOR · Consumer Products and Payments
 
@@ -203,6 +203,7 @@ The HARBOR work is the single-reward settlement contract and its permits, the ME
 
 ## Read more
 
+- [Project summary](docs/Novera-Project-Summary.pdf): the four-page PDF for HARBOR
 - [Release evidence](docs/release-evidence.md): every run, what it proves and where it stops
 - [Operations](docs/operations.md): deployment, browser checks and pilot setup
 - [ME ID run script](apps/api/scripts/me/identity-run.ts): how the live ME ID sale was made and how it is verified

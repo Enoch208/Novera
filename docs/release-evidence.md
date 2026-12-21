@@ -2,6 +2,14 @@
 
 Recorded 20 and 21 December 2026. All live results below are internal tests on ME Hub testnet. The browser used a programmable EVM provider with separate project test keys. A mined payment proves network execution. It cannot establish physical pickup, independent testers, a mobile wallet extension, or why someone declined an order.
 
+## ME ID contract
+
+The [CosmWasm contract](../packages/me-id-contract) `me1wdrs9q37gnln9yjukm8c2zzplp7rqnapqj2qwhqawd2v8l0a6u5qrph2xr` ran on ME Hub testnet on 21 December 2026, starting at block 5968588. The [record](../apps/api/scripts/me/testnet-me-id-contract.json) has 10 transactions.
+
+- It proves that the contract itself reads ME ID on ME Hub. A return freed the only funded reward, the kept order paid Tobi once in `FF57DACDB13B7F162F53F53A329CEB2051482742B2CF40A477FBCCF0FEB3E4E4`, a buyer with no ME ID was refused in `29BBB2D995C0976A269F8596A0D59B72AF215336D9C297D8E77C79A45E73937D`, and the same ME ID was refused a second time in `BBA0B0F041D4351BCF5B059FAB76560C873CB00787C91FDC63C5063F46EAB709`.
+- `pnpm verify:me-id-contract` checks those transactions, the final order, the live ME ID status of the five accounts, and that the code on ME Hub has the same hash as the file in this repository.
+- It does not show independent users. The accounts are ours and the ME IDs are simulated testnet IDs from the faucet. The public checkout does not use this contract yet.
+
 ## Four runs, three contracts
 
 | Evidence                                                    | Contract and blocks                                           | What happened                                                                                                                                                                                                                                             |

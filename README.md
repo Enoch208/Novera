@@ -96,7 +96,9 @@ No wallet or sign-in is needed for the recorded sale.
 
 **ME ID lookup.** The server finds the Hub account behind a signature, then checks the main account, sub-account and DID in both directions. Try it with your own testnet accounts at [usenovera.xyz/earn/identity](https://usenovera.xyz/earn/identity).
 
-**Two reward rules, one contract design.** The rule is fixed when a contract is deployed.
+**A contract that reads ME ID itself.** [`packages/me-id-contract`](packages/me-id-contract) is a CosmWasm contract on ME Hub. When someone buys, it asks ME Hub for the buyer's and the referrer's ME ID in the same transaction, holds the payment and sets the reward aside. No Novera server or signer takes part. On ME Hub testnet it paid one reward for the kept order, refused a buyer with no ME ID, and refused the same ME ID a second time. The public site does not use this contract yet.
+
+**Two reward rules for the checkout contract.** The rule is fixed when a contract is deployed.
 
 | Mode            | Rule                                     | Where it runs                                                                         |
 | --------------- | ---------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -109,14 +111,15 @@ No wallet or sign-in is needed for the recorded sale.
 
 Search any hash in the [ME testnet explorer](https://www.explorer-testnet.me/). These are our own test runs with test units. No real goods, customers or revenue are involved.
 
-| Run                                                                                                                                     | Record                                                   | Contract or transaction                                                                                                                                                                                                                                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **[ME ID sale](apps/api/scripts/me/testnet-me-id.json)**<br/>14 transactions from block 5967272                                         | Contract<br/>Refund<br/>Settlement<br/>Reward withdrawal | `0x395873ce6Fd31AfF51B8e8D64c22A583970e80be`<br/>`0x83dcd7602fd29dab7c009e4751c97eda2b12d5a606b82b07d0e933c0119b2a5d`<br/>`0x25fca5c86dcbfcdce375a93f6e10cd8d9a8c99c2394803c2bd1aa21009cf0cc3`<br/>`0xc6eaa5549d910666f482dbda964da9c10f35785361369f942a0d17eca4be508b` |
-| **[Wallet sale](apps/api/scripts/me/testnet-history.json)**<br/>14 transactions from block 5948741                                      | Contract<br/>Refund<br/>Settlement<br/>Reward withdrawal | `0xcDB7225BFAcd7cB6bE728Ce8B8EccD19b8015c1A`<br/>`0x1e4ef44ca5858491e210d798a034c0d95ef90a9245efd2f2b06eb8d1bb1a93b1`<br/>`0x7b87ba1e27b8b34cb36a122e6c3f73b36ea4000631f90c3f1055cddada8f8820`<br/>`0xfbbf44eaa0f2dce4e6cd27887367497a1ffdaae37c9d4217feed5ea71cf19838` |
-| **[Browser checkout](apps/api/scripts/me/browser-history.json)**<br/>11 transactions from block 5952274<br/>on the wallet sale contract | Settlement                                               | `0xa759ed347696694614d2f169679c80281b354cfe8a669c005af2f42930a5c320`                                                                                                                                                                                                    |
-| **[Public site](apps/api/scripts/me/public-checkout.json)**<br/>5 transactions from block 5952476                                       | Contract<br/>Payment<br/>Cancellation                    | `0xb58333d329212fdac995a5c986c4fdd206c19516`<br/>`0x95440bf46948214f8ab7cc93668dafc15383e0b7098dc54575c01dfcdb59334f`<br/>`0x6ea09dd207edcfb3788380d36b666c1841878b8e98787ca4456919f0874024d9`                                                                          |
+| Run                                                                                                                                     | Record                                                                                | Contract or transaction                                                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **[ME ID sale](apps/api/scripts/me/testnet-me-id.json)**<br/>14 transactions from block 5967272                                         | Contract<br/>Refund<br/>Settlement<br/>Reward withdrawal                              | `0x395873ce6Fd31AfF51B8e8D64c22A583970e80be`<br/>`0x83dcd7602fd29dab7c009e4751c97eda2b12d5a606b82b07d0e933c0119b2a5d`<br/>`0x25fca5c86dcbfcdce375a93f6e10cd8d9a8c99c2394803c2bd1aa21009cf0cc3`<br/>`0xc6eaa5549d910666f482dbda964da9c10f35785361369f942a0d17eca4be508b`              |
+| **[ME ID contract](apps/api/scripts/me/testnet-me-id-contract.json)**<br/>10 transactions from block 5968588                            | Contract<br/>Kept order settled<br/>Refused: no ME ID<br/>Refused: ME ID already used | `me1wdrs9q37gnln9yjukm8c2zzplp7rqnapqj2qwhqawd2v8l0a6u5qrph2xr`<br/>`FF57DACDB13B7F162F53F53A329CEB2051482742B2CF40A477FBCCF0FEB3E4E4`<br/>`29BBB2D995C0976A269F8596A0D59B72AF215336D9C297D8E77C79A45E73937D`<br/>`BBA0B0F041D4351BCF5B059FAB76560C873CB00787C91FDC63C5063F46EAB709` |
+| **[Wallet sale](apps/api/scripts/me/testnet-history.json)**<br/>14 transactions from block 5948741                                      | Contract<br/>Refund<br/>Settlement<br/>Reward withdrawal                              | `0xcDB7225BFAcd7cB6bE728Ce8B8EccD19b8015c1A`<br/>`0x1e4ef44ca5858491e210d798a034c0d95ef90a9245efd2f2b06eb8d1bb1a93b1`<br/>`0x7b87ba1e27b8b34cb36a122e6c3f73b36ea4000631f90c3f1055cddada8f8820`<br/>`0xfbbf44eaa0f2dce4e6cd27887367497a1ffdaae37c9d4217feed5ea71cf19838`              |
+| **[Browser checkout](apps/api/scripts/me/browser-history.json)**<br/>11 transactions from block 5952274<br/>on the wallet sale contract | Settlement                                                                            | `0xa759ed347696694614d2f169679c80281b354cfe8a669c005af2f42930a5c320`                                                                                                                                                                                                                 |
+| **[Public site](apps/api/scripts/me/public-checkout.json)**<br/>5 transactions from block 5952476                                       | Contract<br/>Payment<br/>Cancellation                                                 | `0xb58333d329212fdac995a5c986c4fdd206c19516`<br/>`0x95440bf46948214f8ab7cc93668dafc15383e0b7098dc54575c01dfcdb59334f`<br/>`0x6ea09dd207edcfb3788380d36b666c1841878b8e98787ca4456919f0874024d9`                                                                                       |
 
-In both sales, the first order was refunded and the buyer withdrew 20. The second order was kept, so the shop withdrew 20 and the second referrer withdrew 2.
+In the ME ID sale and the wallet sale, the first order was refunded and the buyer withdrew 20. The second order was kept, so the shop withdrew 20 and the second referrer withdrew 2.
 
 ## Architecture
 
@@ -126,20 +129,22 @@ flowchart TD
   W <-->|quote and signed permit| A["Hono API and SQLite"]
   W -->|payment and permit| C["Settlement contract<br/>on ME Hub"]
   A -.->|ME ID lookup| I["ME Hub DID queries"]
+  M["ME ID contract<br/>CosmWasm on ME Hub"] -->|reads ME ID on-chain| I
   C -->|events and balances| L["Receipt ledger<br/>and verifiers"]
 ```
 
 The API signs a short-lived permit that binds the buyer, the offer and the link. The contract checks the permit, takes the payment and reserves the reward in one transaction. If two orders race, only one can reserve the reward.
 
-| Part                                         | What it does                                                        | Start here                                                                                                                                                                                                             |
-| -------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/contracts`](packages/contracts)   | Holds budgets and payments, applies the reward rule, issues credits | [Settlement](packages/contracts/src/NoveraSettlement.sol) · [Orders](packages/contracts/src/OrderBook.sol) · [Rewards](packages/contracts/src/RewardLedger.sol) · [Permits](packages/contracts/src/PermitVerifier.sol) |
-| [`apps/api`](apps/api)                       | Quotes, permits, ME ID lookup and receipts                          | [Checkout](apps/api/src/checkout) · [ME ID lookup](apps/api/src/identity/hub.ts) · [Reward policy](apps/api/src/identity/policy.ts)                                                                                    |
-| [`apps/api/src/ledger`](apps/api/src/ledger) | Rebuilds every receipt from chain events                            | [Sync](apps/api/src/ledger/sync.ts) · [Projection](apps/api/src/ledger/project.ts)                                                                                                                                     |
-| [`apps/web`](apps/web)                       | Dashboard, checkout and the public replay                           | [Pages](apps/web/src/app)                                                                                                                                                                                              |
-| [`packages/protocol`](packages/protocol)     | Shared contract definitions and types                               | [Package](packages/protocol)                                                                                                                                                                                           |
+| Part                                                 | What it does                                                        | Start here                                                                                                                                                                                                             |
+| ---------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/contracts`](packages/contracts)           | Holds budgets and payments, applies the reward rule, issues credits | [Settlement](packages/contracts/src/NoveraSettlement.sol) · [Orders](packages/contracts/src/OrderBook.sol) · [Rewards](packages/contracts/src/RewardLedger.sol) · [Permits](packages/contracts/src/PermitVerifier.sol) |
+| [`packages/me-id-contract`](packages/me-id-contract) | Reads ME ID on ME Hub and applies the reward rule without a server  | [Contract](packages/me-id-contract/src/lib.rs) · [Tests](packages/me-id-contract/src/tests.rs)                                                                                                                         |
+| [`apps/api`](apps/api)                               | Quotes, permits, ME ID lookup and receipts                          | [Checkout](apps/api/src/checkout) · [ME ID lookup](apps/api/src/identity/hub.ts) · [Reward policy](apps/api/src/identity/policy.ts)                                                                                    |
+| [`apps/api/src/ledger`](apps/api/src/ledger)         | Rebuilds every receipt from chain events                            | [Sync](apps/api/src/ledger/sync.ts) · [Projection](apps/api/src/ledger/project.ts)                                                                                                                                     |
+| [`apps/web`](apps/web)                               | Dashboard, checkout and the public replay                           | [Pages](apps/web/src/app)                                                                                                                                                                                              |
+| [`packages/protocol`](packages/protocol)             | Shared contract definitions and types                               | [Package](packages/protocol)                                                                                                                                                                                           |
 
-**Stack** · Solidity 0.8.30, Foundry, OpenZeppelin · TypeScript, Node.js 24, Hono, viem, SQLite · Next.js, React
+**Stack** · Solidity 0.8.30, Foundry, OpenZeppelin · Rust, CosmWasm · TypeScript, Node.js 24, Hono, viem, SQLite · Next.js, React
 
 ## Verify it without keys
 
@@ -150,18 +155,20 @@ git clone https://github.com/Enoch208/Novera.git
 cd Novera
 pnpm install --frozen-lockfile
 
+pnpm verify:me-id-contract   # the contract that reads ME ID itself
 pnpm verify:me-id     # the live ME ID sale on ME Hub
 pnpm verify:me        # the wallet sale, rebuilt from chain data
 pnpm verify:browser   # the browser checkout run
 pnpm verify:public    # the public site run
 ```
 
-These four commands only read ME Hub testnet. `pnpm verify:me` exits with 0 on a full match, 1 on a contradiction and 2 when the check could not finish, for example if the network was unavailable.
+These five commands only read ME Hub testnet. `pnpm verify:me` exits with 0 on a full match, 1 on a contradiction and 2 when the check could not finish, for example if the network was unavailable.
 
 | Local check                    | What it covers                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `pnpm test`                    | 873 app and API tests                                                                                        |
 | `pnpm contracts:test`          | 35 contract tests, including fuzzing, deadlines and reentrancy                                               |
+| `pnpm test:me-id-contract`     | 10 tests for the ME ID contract (needs [Rust](https://rustup.rs/))                                           |
 | `pnpm check:policies`          | Wallet and shared identity rules side by side, with [recorded output](apps/api/scripts/me/policy-check.json) |
 | `pnpm check:checkout`          | A full checkout on a local chain, with lost responses and rollbacks                                          |
 | `pnpm check:identity-checkout` | ME ID mode on a local chain, with two permits racing for one reward                                          |
@@ -181,8 +188,9 @@ Open [localhost:3040/judge](http://localhost:3040/judge). The API listens on por
 ## Current limits
 
 - The public site limits rewards by wallet, so one person with two wallets can qualify twice there.
-- The ME ID sale ran from our script with simulated testnet IDs from the ME faucet. It does not show four different people taking part.
-- On ME Hub an ME ID links to one wallet. We tested the refusal of a wallet with no ME ID, and of two wallets sharing one ID, on a local chain only.
+- Both ME ID runs came from our scripts with simulated testnet IDs from the ME faucet. They do not show four different people taking part.
+- The ME ID contract is separate from the public checkout. It has no pickup step, and only the buyer can return an order.
+- On ME Hub an ME ID links to one wallet. We tested two wallets sharing one ID in local tests only.
 - After pickup, a refund needs the shop's approval during the return window.
 - A buyer who loses a race for the reward can still spend gas on the failed transaction.
 - This is testnet software. The contracts have not had an outside audit, and we have not yet run a pilot with an independent shop.
@@ -191,7 +199,7 @@ Open [localhost:3040/judge](http://localhost:3040/judge). The API listens on por
 
 The marketplace storefront, its API, the multi-party contracts, the SDK and the indexer existed before HARBOR. They entered this repository in commits [`edbb7e9`](https://github.com/Enoch208/Novera/commit/edbb7e9) and [`a64c061`](https://github.com/Enoch208/Novera/commit/a64c061).
 
-The HARBOR work is the single-reward settlement contract and its permits, the ME Hub deployments, ME ID lookup and rewards, the pickup and refund flow, the ledger that rebuilds receipts, the checkout dashboard, the public replay and the verifiers. [See the changes since the import](https://github.com/Enoch208/Novera/compare/a64c061...main).
+The HARBOR work is the single-reward settlement contract and its permits, the ME ID contract, the ME Hub deployments, ME ID lookup and rewards, the pickup and refund flow, the ledger that rebuilds receipts, the checkout dashboard, the public replay and the verifiers. [See the changes since the import](https://github.com/Enoch208/Novera/compare/a64c061...main).
 
 ## Read more
 

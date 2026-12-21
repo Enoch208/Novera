@@ -35,13 +35,22 @@ export const claimPage = "https://www.mec.me/en-US/faucet";
 const local = (name: string) => fileURLToPath(new URL("../../" + name, import.meta.url));
 const record = new URL("./testnet-me-id.json", import.meta.url);
 const float = 1_000_000n * evmUnitsPerUmec; // 0.01 test MEC
+const hubChain = "mechain_400-1";
 
-async function hub() {
+export async function hub() {
   const { MetaEarthSDK } = await import("meta-earth-js-sdk");
   const sdk = new MetaEarthSDK({
     config: { network: "testnet", layer: "hub", debug: false, timeout: 12_000 },
   });
   await sdk.initialize();
+  // SDK 1.0.1 signs Hub transactions for "me-chain", which the testnet rejects.
+  const open = sdk.wallet.createDirectSecp256k1Wallet.bind(sdk.wallet);
+  sdk.wallet.createDirectSecp256k1Wallet = async (options) => {
+    const signer = await open(options);
+    const sign = signer.signDirect.bind(signer);
+    const signDirect: typeof sign = (address, doc) => sign(address, { ...doc, chainId: hubChain });
+    return Object.assign(signer, { signDirect });
+  };
   return sdk;
 }
 type Hub = Awaited<ReturnType<typeof hub>>;
